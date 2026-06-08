@@ -1,18 +1,34 @@
 import os
+import pathlib
 
 from cryptography.fernet import Fernet
+from dotenv import load_dotenv, set_key
 
-_generated_key: bytes | None = None
+_ENV_FILE = pathlib.Path(".env")
+_cached_key: bytes | None = None
 
 
 def _key() -> bytes:
-    global _generated_key
+    """Return the Fernet key, generating and persisting one if not already configured."""
+    global _cached_key
+    if _cached_key is not None:
+        return _cached_key
+
+    # Load .env so any previously written key is picked up
+    load_dotenv(_ENV_FILE, override=False)
     configured = os.getenv("ENCRYPTION_KEY")
+
     if configured:
-        return configured.encode()
-    if _generated_key is None:
-        _generated_key = Fernet.generate_key()
-    return _generated_key
+        _cached_key = configured.encode()
+        return _cached_key
+
+    # No key anywhere — generate one and persist it to .env so it survives restarts
+    new_key = Fernet.generate_key().decode()
+    _ENV_FILE.touch(exist_ok=True)
+    set_key(str(_ENV_FILE), "ENCRYPTION_KEY", new_key)
+    os.environ["ENCRYPTION_KEY"] = new_key
+    _cached_key = new_key.encode()
+    return _cached_key
 
 
 def encrypt_value(value: str) -> str:

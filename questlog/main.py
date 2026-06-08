@@ -1,7 +1,10 @@
 import asyncio
 from contextlib import asynccontextmanager
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
+
+load_dotenv(override=False)
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -32,6 +35,21 @@ app.mount("/static", StaticFiles(directory="questlog/static"), name="static")
 @app.get("/")
 def index():
     return FileResponse("questlog/static/index.html")
+
+
+@app.get("/new-quest")
+def new_quest_page():
+    return FileResponse("questlog/static/new-quest.html")
+
+
+@app.get("/quest/{quest_id}")
+def quest_detail_page(quest_id: int):
+    return FileResponse("questlog/static/quest.html")
+
+
+@app.get("/odoo-settings")
+def odoo_settings_page():
+    return FileResponse("questlog/static/odoo-settings.html")
 
 
 @app.get("/health")

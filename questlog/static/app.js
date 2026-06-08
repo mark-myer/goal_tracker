@@ -1,257 +1,321 @@
-const state = {
-  quests: [],
-};
-
-const elements = {
-  form: document.getElementById('createQuestForm'),
-  questList: document.getElementById('questList'),
-  refreshButton: document.getElementById('refreshButton'),
-  statusMessage: document.getElementById('statusMessage'),
-  statXp: document.getElementById('statXp'),
-  statLevel: document.getElementById('statLevel'),
-  statStreak: document.getElementById('statStreak'),
-};
-
+/* ─── Shared API client ─── */
 const api = {
   async request(path, options = {}) {
-    const response = await fetch(path, {
+    const res = await fetch(path, {
       headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
       ...options,
     });
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(text || `Request failed (${response.status})`);
+    if (!res.ok) {
+      let msg = `Request failed (${res.status})`;
+      try { msg = (await res.json()).detail || msg; } catch (_) { /* ignore */ }
+      throw new Error(msg);
     }
-    if (response.status === 204) {
-      return null;
-    }
-    return response.json();
+    if (res.status === 204) return null;
+    return res.json();
   },
-
-  listQuests() {
-    return this.request('/quests');
-  },
-
-  userStats() {
-    return this.request('/user/stats');
-  },
-
-  createQuest(payload) {
-    return this.request('/quests', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  deleteQuest(questId) {
-    return this.request(`/quests/${questId}`, { method: 'DELETE' });
-  },
-
-  logMetric(metricId, rawValue) {
-    return this.request(`/metrics/${metricId}/log`, {
-      method: 'POST',
-      body: JSON.stringify({ raw_value: rawValue }),
-    });
-  },
+  listQuests: () => api.request('/quests'),
+  getQuest: (id) => api.request(`/quests/${id}`),
+  createQuest: (data) => api.request('/quests', { method: 'POST', body: JSON.stringify(data) }),
+  updateQuest: (id, d) => api.request(`/quests/${id}`, { method: 'PATCH', body: JSON.stringify(d) }),
+  deleteQuest: (id) => api.request(`/quests/${id}`, { method: 'DELETE' }),
+  addMetric: (qid, d) => api.request(`/quests/${qid}/metrics`, { method: 'POST', body: JSON.stringify(d) }),
+  updateMetric: (id, d) => api.request(`/metrics/${id}`, { method: 'PATCH', body: JSON.stringify(d) }),
+  logMetric: (id, v) => api.request(`/metrics/${id}/log`, { method: 'POST', body: JSON.stringify({ raw_value: v }) }),
+  testMetric: (id) => api.request(`/metrics/${id}/test`, { method: 'POST' }),
+  metricHistory: (id, n = 50) => api.request(`/metrics/${id}/history?limit=${n}`),
+  userStats: () => api.request('/user/stats'),
+  listOdooConnections: () => api.request('/odoo/connections'),
+  createOdooConnection: (d) => api.request('/odoo/connections', { method: 'POST', body: JSON.stringify(d) }),
+  testOdooConnection: (id) => api.request(`/odoo/connections/${id}/test`, { method: 'POST' }),
+  odooModels: (id) => api.request(`/odoo/connections/${id}/models`),
+  odooFields: (id, m) => api.request(`/odoo/connections/${id}/fields?model=${encodeURIComponent(m)}`),
+  odooRunQuery: (id, d) => api.request(`/odoo/connections/${id}/query`, { method: 'POST', body: JSON.stringify(d) }),
 };
 
-function setStatus(message, type = '') {
-  elements.statusMessage.textContent = message;
-  elements.statusMessage.className = `status-message ${type}`.trim();
+/* ─── Utilities ─── */
+function escapeHtml(s) {
+  if (s == null) return '';
+  return String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function escapeHtml(value) {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
-function renderQuests() {
-  if (!state.quests.length) {
-    elements.questList.innerHTML = '<p class="empty">No quests yet. Create one to get started.</p>';
-    return;
+function categoryColor(cat) {
+  switch ((cat || '').toLowerCase()) {
+    case 'health': return 'var(--cat-health)';
+    case 'creative': return 'var(--cat-creative)';
+    case 'finance': return 'var(--cat-finance)';
+    case 'work': return 'var(--cat-work)';
+    default: return 'var(--cat-default)';
   }
-
-  elements.questList.innerHTML = state.quests
-    .map((quest) => {
-      const progress = Math.min(100, Math.max(0, quest.progress_pct || 0)).toFixed(1);
-      const metrics = quest.metrics.length
-        ? quest.metrics
-            .map(
-              (metric) => `
-                <article class="metric-item">
-                  <div class="metric-head">
-                    <strong>${escapeHtml(metric.label)}</strong>
-                    <span>${metric.current_value} / ${metric.target_value}${metric.unit ? ` ${escapeHtml(metric.unit)}` : ''}</span>
-                  </div>
-                  <form class="metric-update" data-metric-id="${metric.id}">
-                    <input type="number" step="any" name="rawValue" placeholder="Log value" required />
-                    <button class="btn secondary" type="submit">Log</button>
-                  </form>
-                </article>
-              `
-            )
-            .join('')
-        : '<p class="empty">No metrics configured.</p>';
-
-      return `
-        <article class="quest-card">
-          <div class="quest-header">
-            <div>
-              <h3>${escapeHtml(quest.title)}</h3>
-              <p class="quest-meta">${escapeHtml(quest.category || 'Uncategorized')} · ${escapeHtml(quest.status)} · ${quest.xp_reward} XP</p>
-              ${quest.description ? `<p>${escapeHtml(quest.description)}</p>` : ''}
-            </div>
-            <button class="btn danger" type="button" data-delete-quest="${quest.id}">Delete</button>
-          </div>
-          <div class="progress" aria-label="Quest progress">
-            <div class="progress-bar" style="width:${progress}%"></div>
-          </div>
-          <p class="quest-meta">Progress: ${progress}%</p>
-          <div class="metric-list">${metrics}</div>
-        </article>
-      `;
-    })
-    .join('');
 }
 
-function readOptionalNumber(value) {
-  if (value === '' || value == null) {
-    return null;
-  }
-  const parsed = Number(value);
-  if (Number.isNaN(parsed)) {
-    return null;
-  }
-  return parsed;
+function statusBadge(quest) {
+  const now = Date.now();
+  const deadline = quest.deadline ? new Date(quest.deadline).getTime() : null;
+  if (quest.status === 'completed') return { cls: 'status-completed', text: '✅ Complete' };
+  if (quest.status === 'abandoned') return { cls: 'status-abandoned', text: '💀 Abandoned' };
+  if (deadline && deadline < now) return { cls: 'status-overdue', text: '⏳ Overdue' };
+  return { cls: 'status-active', text: '🔥 Active' };
 }
 
-async function loadDashboard() {
-  const [quests, stats] = await Promise.all([api.listQuests(), api.userStats()]);
-  state.quests = quests;
-  renderQuests();
-  elements.statXp.textContent = String(stats.total_xp);
-  elements.statLevel.textContent = String(stats.level);
-  elements.statStreak.textContent = String(stats.streak);
+function deadlineText(dateStr) {
+  if (!dateStr) return null;
+  const diff = new Date(dateStr) - Date.now();
+  if (diff < 0) return { text: 'Overdue', overdue: true };
+  const days = Math.floor(diff / 86400000);
+  if (days === 0) return { text: 'Due today', overdue: false };
+  if (days === 1) return { text: '1 day left', overdue: false };
+  return { text: `${days}d left`, overdue: false };
 }
 
-async function handleCreateQuest(event) {
-  event.preventDefault();
-  const form = new FormData(elements.form);
-  const metricLabel = form.get('metric_label')?.toString().trim() || '';
-  const metricTarget = readOptionalNumber(form.get('metric_target'));
+function srcBadgeHtml(sourceType) {
+  const map = { odoo: 'src-odoo', url: 'src-url', webhook: 'src-webhook', manual: 'src-manual' };
+  const cls = map[sourceType] || 'src-manual';
+  return `<span class="src-badge ${escapeHtml(cls)}">${escapeHtml((sourceType || 'manual').toUpperCase())}</span>`;
+}
 
-  const payload = {
-    title: form.get('title')?.toString().trim() || '',
-    category: form.get('category')?.toString().trim() || null,
-    description: form.get('description')?.toString().trim() || null,
-    xp_reward: Number(form.get('xp_reward') || 0),
-    metrics: [],
-  };
+function formatNum(v, unit) {
+  if (v == null) return '—';
+  const n = parseFloat(v);
+  const s = n % 1 === 0 ? n.toLocaleString() : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return unit ? `${s} ${escapeHtml(unit)}` : s;
+}
 
-  if (metricLabel || metricTarget != null) {
-    if (!metricLabel || metricTarget == null) {
-      setStatus('Metric needs both label and target value.', 'error');
-      return;
+function xpToNextLevel(totalXp) {
+  const thresholds = [0, 100, 250, 500, 1000, 2000, 4000, 8000];
+  for (let i = 0; i < thresholds.length - 1; i++) {
+    if (totalXp < thresholds[i + 1]) {
+      const pct = (totalXp - thresholds[i]) / (thresholds[i + 1] - thresholds[i]);
+      return { pct: Math.min(1, pct), next: thresholds[i + 1], curr: thresholds[i] };
     }
-    payload.metrics.push({
-      label: metricLabel,
-      target_value: metricTarget,
-      current_value: readOptionalNumber(form.get('metric_current')) || 0,
-      unit: form.get('metric_unit')?.toString().trim() || null,
-      source_type: 'manual',
+  }
+  return { pct: 1, next: null, curr: thresholds[thresholds.length - 1] };
+}
+
+/* ─── Toast ─── */
+let _toastTimer = null;
+function showToast(msg, type = '') {
+  let el = document.getElementById('_toast');
+  if (!el) {
+    el = document.createElement('p');
+    el.id = '_toast';
+    el.className = 'status-message';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.className = `status-message show ${type}`.trim();
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { el.className = `status-message ${type}`.trim(); }, 3000);
+}
+
+/* ─── SSE live updates ─── */
+function setupSSE(onUpdate) {
+  const src = new EventSource('/events');
+  src.addEventListener('metric_update', (e) => {
+    try { onUpdate(JSON.parse(e.data)); } catch (_) { /* ignore */ }
+  });
+  src.onerror = () => console.warn('SSE connection lost');
+  return src;
+}
+
+/* ─── Domain Builder ─── */
+// Creates a visual multi-condition Odoo domain builder inside a given container element.
+// Usage:
+//   const db = new DomainBuilder(containerEl, initialDomainJson);
+//   const json = db.toJson();   // → '[["field","=","value"],...]'
+//
+// The builder renders rows of [field | operator | value] + an "Add Filter" button.
+// A "Raw JSON" toggle lets power users view/edit the compiled domain directly.
+
+const DOMAIN_OPERATORS = [
+  { value: '=',       label: '= equals' },
+  { value: '!=',      label: '≠ not equals' },
+  { value: '>',       label: '> greater than' },
+  { value: '>=',      label: '≥ greater or equal' },
+  { value: '<',       label: '< less than' },
+  { value: '<=',      label: '≤ less or equal' },
+  { value: 'ilike',   label: 'contains (ilike)' },
+  { value: 'not ilike', label: 'not contains' },
+  { value: 'in',      label: 'in list' },
+  { value: 'not in',  label: 'not in list' },
+];
+
+const DOMAIN_PRESETS_SHARED = [
+  { label: 'My records',  domain: [['user_id', '=', 'me']] },
+  { label: 'This month',  domain: [['date', '>=', new Date().toISOString().slice(0, 7) + '-01']] },
+  { label: 'Active only', domain: [['active', '=', true]] },
+];
+
+function _parseValue(str) {
+  const s = str.trim();
+  if (s === 'me')    return 'me';       // server will replace with uid
+  if (s === 'true')  return true;
+  if (s === 'false') return false;
+  if (s === 'null')  return null;
+  // in/not in: comma-separated list → array
+  if (s.startsWith('[')) {
+    try { return JSON.parse(s); } catch (_) { /* fall through */ }
+  }
+  const n = Number(s);
+  if (s !== '' && !Number.isNaN(n)) return n;
+  return s;
+}
+
+function _valueToStr(v) {
+  if (Array.isArray(v)) return JSON.stringify(v);
+  if (v === null) return 'null';
+  return String(v);
+}
+
+class DomainBuilder {
+  constructor(container, initialJson = '[]') {
+    this.container  = container;
+    this._rows      = [];   // [{ field, operator, value }]
+    this._rawMode   = false;
+    this._rawJson   = '[]';
+
+    // Parse initial domain
+    try {
+      const parsed = JSON.parse(initialJson || '[]');
+      if (Array.isArray(parsed)) {
+        this._rows = parsed
+          .filter(r => Array.isArray(r) && r.length === 3)
+          .map(([f, op, v]) => ({ field: String(f), operator: String(op), value: _valueToStr(v) }));
+      }
+    } catch (_) { /* start empty */ }
+
+    if (this._rows.length === 0) this._rows.push({ field: '', operator: '=', value: '' });
+
+    this._render();
+  }
+
+  toJson() {
+    if (this._rawMode) {
+      try { JSON.parse(this._rawJson); return this._rawJson; } catch (_) { return '[]'; }
+    }
+    const conditions = this._rows
+      .filter(r => r.field.trim() !== '')
+      .map(r => [r.field.trim(), r.operator, _parseValue(r.value)]);
+    return JSON.stringify(conditions);
+  }
+
+  setRows(domainArray) {
+    this._rows = domainArray
+      .filter(r => Array.isArray(r) && r.length === 3)
+      .map(([f, op, v]) => ({ field: String(f), operator: String(op), value: _valueToStr(v) }));
+    if (this._rows.length === 0) this._rows.push({ field: '', operator: '=', value: '' });
+    this._rawJson = JSON.stringify(domainArray);
+    this._render();
+  }
+
+  _syncFromInputs() {
+    const rows = this.container.querySelectorAll('.db-row');
+    this._rows = Array.from(rows).map(row => ({
+      field:    row.querySelector('.db-field').value,
+      operator: row.querySelector('.db-op').value,
+      value:    row.querySelector('.db-val').value,
+    }));
+  }
+
+  _render() {
+    const opOptions = DOMAIN_OPERATORS.map(o =>
+      `<option value="${o.value}">${escapeHtml(o.label)}</option>`).join('');
+
+    const rowsHtml = this._rows.map((row, i) => `
+      <div class="db-row" style="display:flex;gap:0.35rem;align-items:center">
+        <input class="db-field" value="${escapeHtml(row.field)}" placeholder="field (e.g. user_id)" style="flex:2;min-width:0" />
+        <select class="db-op" style="flex:1.5;min-width:0">${opOptions.replace(
+          `value="${escapeHtml(row.operator)}"`,
+          `value="${escapeHtml(row.operator)}" selected`
+        )}</select>
+        <input class="db-val" value="${escapeHtml(row.value)}" placeholder="value (e.g. me, 42, true)" style="flex:2;min-width:0" />
+        <button type="button" class="btn sm ghost db-remove" data-idx="${i}" title="Remove filter"
+          style="flex-shrink:0;padding:0.3rem 0.5rem;font-size:0.9rem" ${this._rows.length === 1 ? 'disabled' : ''}>✕</button>
+      </div>`).join('');
+
+    const presetsHtml = DOMAIN_PRESETS_SHARED.map(p =>
+      `<button type="button" class="btn sm ghost db-preset" data-preset='${JSON.stringify(p.domain)}'>${escapeHtml(p.label)}</button>`
+    ).join('');
+
+    this.container.innerHTML = `
+      <div class="db-rows" style="display:flex;flex-direction:column;gap:0.4rem;margin-bottom:0.5rem">
+        ${rowsHtml}
+      </div>
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;margin-bottom:0.5rem">
+        <button type="button" class="btn sm secondary db-add">+ Add Filter</button>
+        <span style="font-size:0.78rem;color:var(--muted)">Presets:</span>
+        ${presetsHtml}
+        <button type="button" class="btn sm ghost db-toggle-raw" style="margin-left:auto">
+          ${this._rawMode ? '◀ Builder' : 'Raw JSON ▶'}
+        </button>
+      </div>
+      <div class="db-raw-wrap" style="display:${this._rawMode ? '' : 'none'}">
+        <textarea class="db-raw" rows="3" placeholder='[["field","=","value"]]'
+          style="font-family:monospace;font-size:0.82rem">${escapeHtml(this.toJson())}</textarea>
+      </div>`;
+
+    this._bind();
+  }
+
+  _bind() {
+    // Add row
+    this.container.querySelector('.db-add').addEventListener('click', () => {
+      this._syncFromInputs();
+      this._rows.push({ field: '', operator: '=', value: '' });
+      this._render();
+    });
+
+    // Remove row
+    this.container.querySelectorAll('.db-remove').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this._syncFromInputs();
+        const idx = parseInt(btn.dataset.idx, 10);
+        if (this._rows.length > 1) this._rows.splice(idx, 1);
+        this._render();
+      });
+    });
+
+    // Presets
+    this.container.querySelectorAll('.db-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        try { this.setRows(JSON.parse(btn.dataset.preset)); } catch (_) { /* ignore */ }
+      });
+    });
+
+    // Toggle raw mode
+    this.container.querySelector('.db-toggle-raw').addEventListener('click', () => {
+      if (!this._rawMode) {
+        // switching to raw: compile current rows into raw textarea
+        this._syncFromInputs();
+        this._rawJson = this.toJson();
+      } else {
+        // switching back: try to parse raw JSON into rows
+        const raw = this.container.querySelector('.db-raw')?.value?.trim() || '[]';
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            this._rows = parsed
+              .filter(r => Array.isArray(r) && r.length === 3)
+              .map(([f, op, v]) => ({ field: String(f), operator: String(op), value: _valueToStr(v) }));
+            if (this._rows.length === 0) this._rows.push({ field: '', operator: '=', value: '' });
+          }
+        } catch (_) { /* keep current rows */ }
+      }
+      this._rawMode = !this._rawMode;
+      this._render();
+    });
+
+    // Keep raw textarea in sync
+    this.container.querySelector('.db-raw')?.addEventListener('input', (e) => {
+      this._rawJson = e.target.value;
+    });
+
+    // Keep row inputs in sync on change (no full re-render needed)
+    this.container.querySelectorAll('.db-field,.db-op,.db-val').forEach(inp => {
+      inp.addEventListener('change', () => this._syncFromInputs());
     });
   }
-
-  try {
-    await api.createQuest(payload);
-    elements.form.reset();
-    elements.form.querySelector('#questXp').value = '0';
-    elements.form.querySelector('#metricCurrent').value = '0';
-    await loadDashboard();
-    setStatus('Quest created.', 'success');
-  } catch (error) {
-    setStatus(`Unable to create quest: ${error.message}`, 'error');
-  }
 }
-
-async function handleQuestListClick(event) {
-  const button = event.target.closest('[data-delete-quest]');
-  if (!button) {
-    return;
-  }
-  const questId = Number(button.getAttribute('data-delete-quest'));
-  if (!questId) {
-    return;
-  }
-  try {
-    await api.deleteQuest(questId);
-    await loadDashboard();
-    setStatus('Quest deleted.', 'success');
-  } catch (error) {
-    setStatus(`Unable to delete quest: ${error.message}`, 'error');
-  }
-}
-
-async function handleMetricLog(event) {
-  const form = event.target.closest('.metric-update');
-  if (!form) {
-    return;
-  }
-  event.preventDefault();
-  const metricId = Number(form.getAttribute('data-metric-id'));
-  const rawValueField = form.querySelector('input[name="rawValue"]');
-  const rawValue = Number(rawValueField.value);
-  if (!Number.isFinite(rawValue)) {
-    setStatus('Enter a valid number for metric update.', 'error');
-    return;
-  }
-
-  try {
-    await api.logMetric(metricId, rawValue);
-    rawValueField.value = '';
-    await loadDashboard();
-    setStatus('Metric progress updated.', 'success');
-  } catch (error) {
-    setStatus(`Unable to log metric: ${error.message}`, 'error');
-  }
-}
-
-function setupLiveUpdates() {
-  const source = new EventSource('/events');
-  source.addEventListener('metric_update', async () => {
-    try {
-      await loadDashboard();
-      setStatus('Live update received.', 'success');
-    } catch (error) {
-      setStatus(`Refresh failed after live update: ${error.message}`, 'error');
-    }
-  });
-  source.onerror = () => {
-    setStatus('Live updates unavailable. Manual refresh still works.', 'error');
-  };
-}
-
-async function init() {
-  elements.form.addEventListener('submit', handleCreateQuest);
-  elements.questList.addEventListener('click', handleQuestListClick);
-  elements.questList.addEventListener('submit', handleMetricLog);
-  elements.refreshButton.addEventListener('click', () =>
-    loadDashboard()
-      .then(() => setStatus('Dashboard refreshed.', 'success'))
-      .catch((error) => setStatus(`Unable to refresh: ${error.message}`, 'error'))
-  );
-
-  try {
-    await loadDashboard();
-    setStatus('Dashboard ready.', 'success');
-  } catch (error) {
-    setStatus(`Unable to load dashboard: ${error.message}`, 'error');
-  }
-  setupLiveUpdates();
-}
-
-init();

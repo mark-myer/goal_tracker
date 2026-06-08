@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QuestLog — Odoo Settings</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-icon">⚔️</span>
+          <span class="brand-name">QuestLog</span>
+        </div>
+        <div class="adventurer-card">
+          <div class="adv-avatar">🧙</div>
+          <div class="adv-name">Adventurer</div>
+          <div class="adv-level">Level <span id="sideLevel">—</span></div>
+          <div class="xp-track"><div class="xp-fill" id="sideXpBar" style="width:0%"></div></div>
+          <div class="adv-xp"><span id="sideXp">—</span> XP</div>
+          <div class="adv-streak">🔥 <span id="sideStreak">0</span> week streak</div>
+        </div>
+        <nav class="sidebar-nav">
+          <a href="/" class="nav-link">🗺️ Dashboard</a>
+          <a href="/new-quest" class="nav-link">➕ New Quest</a>
+          <a href="/odoo-settings" class="nav-link active">🔗 Odoo Settings</a>
+        </nav>
+      </aside>
+
+      <!-- Main content -->
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <h1>Odoo Connections</h1>
+            <p>Manage saved Odoo credentials for metric sources.</p>
+          </div>
+        </div>
+
+        <!-- Saved connections -->
+        <div class="panel">
+          <p class="panel-title">Saved Connections</p>
+          <div id="connectionList" class="connection-list">
+            <p style="color:var(--muted)">Loading…</p>
+          </div>
+        </div>
+
+        <!-- Add new connection -->
+        <div class="panel">
+          <details>
+            <summary>Add New Connection</summary>
+            <form id="addConnForm">
+              <div class="form-grid">
+                <div class="field">
+                  <label>Name *</label>
+                  <input name="name" required placeholder="Work Odoo" />
+                </div>
+                <div class="field">
+                  <label>Odoo URL *</label>
+                  <input name="url" required type="url" placeholder="https://mycompany.odoo.com" />
+                </div>
+                <div class="field">
+                  <label>Database *</label>
+                  <input name="db" required placeholder="mycompany" />
+                </div>
+                <div class="field">
+                  <label>Login Email *</label>
+                  <input name="user" required type="email" placeholder="me@example.com" />
+                </div>
+                <div class="field" style="grid-column:1/-1">
+                  <label>API Key *</label>
+                  <input name="api_key" required type="password" placeholder="Your Odoo API key" autocomplete="new-password" />
+                </div>
+              </div>
+              <div class="form-actions" style="margin-top:0.85rem">
+                <button type="submit" class="btn primary">Save Connection</button>
+              </div>
+            </form>
+          </details>
+        </div>
+
+        <!-- Query tester -->
+        <div class="panel" id="queryTesterPanel" style="display:none"></div>
+
+        <!-- Model browser (per connection) -->
+        <div class="panel" id="modelBrowserPanel" style="display:none">
+          <p class="panel-title">Model Browser</p>
+          <div style="display:flex;gap:0.5rem;margin-bottom:0.85rem">
+            <select id="mbConnSelect" style="flex:1">
+              <option value="">— Select connection —</option>
+            </select>
+            <button class="btn secondary" id="btnLoadModels">Load Models</button>
+          </div>
+          <div id="modelList" style="max-height:300px;overflow-y:auto;font-size:0.85rem"></div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Mobile bottom nav -->
+    <nav class="mobile-nav">
+      <a href="/"><span class="nav-icon">🗺️</span>Board</a>
+      <a href="/new-quest"><span class="nav-icon">➕</span>New Quest</a>
+      <a href="/odoo-settings" class="active"><span class="nav-icon">🔗</span>Odoo</a>
+    </nav>
+
+    <script src="/static/app.js"></script>
+    <script src="/static/odoo-settings.js"></script>
+  </body>
+</html>

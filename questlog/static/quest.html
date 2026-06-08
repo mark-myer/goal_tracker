@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QuestLog — Quest Detail</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-icon">⚔️</span>
+          <span class="brand-name">QuestLog</span>
+        </div>
+        <div class="adventurer-card">
+          <div class="adv-avatar">🧙</div>
+          <div class="adv-name">Adventurer</div>
+          <div class="adv-level">Level <span id="sideLevel">—</span></div>
+          <div class="xp-track"><div class="xp-fill" id="sideXpBar" style="width:0%"></div></div>
+          <div class="adv-xp"><span id="sideXp">—</span> XP</div>
+          <div class="adv-streak">🔥 <span id="sideStreak">0</span> week streak</div>
+        </div>
+        <nav class="sidebar-nav">
+          <a href="/" class="nav-link">🗺️ Dashboard</a>
+          <a href="/new-quest" class="nav-link">➕ New Quest</a>
+          <a href="/odoo-settings" class="nav-link">🔗 Odoo Settings</a>
+        </nav>
+      </aside>
+
+      <!-- Main content -->
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <a href="/" class="btn ghost" style="margin-bottom:0.5rem">← Back to Board</a>
+          </div>
+          <div class="header-actions" id="questActions"></div>
+        </div>
+
+        <div id="questDetail">
+          <p style="color:var(--muted)">Loading quest…</p>
+        </div>
+      </main>
+    </div>
+
+    <!-- Mobile bottom nav -->
+    <nav class="mobile-nav">
+      <a href="/"><span class="nav-icon">🗺️</span>Board</a>
+      <a href="/new-quest"><span class="nav-icon">➕</span>New Quest</a>
+      <a href="/odoo-settings"><span class="nav-icon">🔗</span>Odoo</a>
+    </nav>
+
+    <script src="/static/app.js"></script>
+    <script src="/static/quest-detail.js"></script>
+  </body>
+</html>

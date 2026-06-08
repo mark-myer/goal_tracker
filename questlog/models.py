@@ -99,12 +99,36 @@ class SourceTestResponse(BaseModel):
     transformed_value: float
 
 
+class WebhookResponse(BaseModel):
+    metric_id: int
+    raw_value: float
+    value: float
+    progress_pct: float
+
+
+class MetricHistoryOut(BaseModel):
+    id: int
+    metric_id: int
+    raw_value: float
+    value: float
+    recorded_at: dt.datetime
+
+    model_config = {"from_attributes": True}
+
+
 class OdooConnectionCreate(BaseModel):
     name: str
     url: str
     db: str
     user: str
     api_key: str
+
+
+class OdooQueryRequest(BaseModel):
+    model: str
+    domain: str = "[]"
+    field: str
+    aggregate: str = "sum"
 
 
 class OdooConnectionOut(BaseModel):

@@ -3,79 +3,58 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>QuestLog Dashboard</title>
+    <title>QuestLog — Dashboard</title>
     <link rel="stylesheet" href="/static/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   </head>
   <body>
-    <main class="container">
-      <header class="page-header">
-        <div>
-          <h1>QuestLog</h1>
-          <p>Track goals, level up, and update progress in real time.</p>
+    <div class="app-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-icon">⚔️</span>
+          <span class="brand-name">QuestLog</span>
         </div>
-        <button id="refreshButton" class="btn secondary" type="button">Refresh</button>
-      </header>
-
-      <section class="panel stats-panel">
-        <h2>Player Stats</h2>
-        <div id="stats" class="stats-grid">
-          <div class="stat-card"><span>Total XP</span><strong id="statXp">-</strong></div>
-          <div class="stat-card"><span>Level</span><strong id="statLevel">-</strong></div>
-          <div class="stat-card"><span>Streak</span><strong id="statStreak">-</strong></div>
+        <div class="adventurer-card">
+          <div class="adv-avatar">🧙</div>
+          <div class="adv-name">Adventurer</div>
+          <div class="adv-level">Level <span id="sideLevel">—</span></div>
+          <div class="xp-track"><div class="xp-fill" id="sideXpBar" style="width:0%"></div></div>
+          <div class="adv-xp"><span id="sideXp">—</span> XP</div>
+          <div class="adv-streak">🔥 <span id="sideStreak">0</span> week streak</div>
         </div>
-      </section>
+        <nav class="sidebar-nav">
+          <a href="/" class="nav-link active">🗺️ Dashboard</a>
+          <a href="/new-quest" class="nav-link">➕ New Quest</a>
+          <a href="/odoo-settings" class="nav-link">🔗 Odoo Settings</a>
+        </nav>
+      </aside>
 
-      <section class="panel form-panel">
-        <h2>Create Quest</h2>
-        <form id="createQuestForm" class="quest-form">
-          <div class="field">
-            <label for="questTitle">Title</label>
-            <input id="questTitle" name="title" required maxlength="120" />
+      <!-- Main content -->
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <h1>Quest Board</h1>
+            <p id="questSummary">Loading quests…</p>
           </div>
-          <div class="field">
-            <label for="questCategory">Category</label>
-            <input id="questCategory" name="category" maxlength="80" />
+          <div class="header-actions">
+            <button id="refreshBtn" class="btn secondary">↺ Refresh</button>
+            <a href="/new-quest" class="btn amber">+ New Quest</a>
           </div>
-          <div class="field">
-            <label for="questXp">XP Reward</label>
-            <input id="questXp" name="xp_reward" type="number" min="0" step="1" value="0" />
-          </div>
-          <div class="field full">
-            <label for="questDescription">Description</label>
-            <textarea id="questDescription" name="description" rows="3"></textarea>
-          </div>
+        </div>
 
-          <h3>Initial Metric (optional)</h3>
-          <div class="field">
-            <label for="metricLabel">Metric Label</label>
-            <input id="metricLabel" name="metric_label" maxlength="120" />
-          </div>
-          <div class="field">
-            <label for="metricTarget">Metric Target</label>
-            <input id="metricTarget" name="metric_target" type="number" min="0" step="any" />
-          </div>
-          <div class="field">
-            <label for="metricUnit">Metric Unit</label>
-            <input id="metricUnit" name="metric_unit" maxlength="20" />
-          </div>
-          <div class="field">
-            <label for="metricCurrent">Initial Value</label>
-            <input id="metricCurrent" name="metric_current" type="number" step="any" value="0" />
-          </div>
+        <div id="questBoard"></div>
+      </main>
+    </div>
 
-          <div class="form-actions full">
-            <button class="btn primary" type="submit">Create Quest</button>
-          </div>
-        </form>
-      </section>
+    <!-- Mobile bottom nav -->
+    <nav class="mobile-nav">
+      <a href="/" class="active"><span class="nav-icon">🗺️</span>Board</a>
+      <a href="/new-quest"><span class="nav-icon">➕</span>New Quest</a>
+      <a href="/odoo-settings"><span class="nav-icon">🔗</span>Odoo</a>
+    </nav>
 
-      <section class="panel">
-        <h2>Quests</h2>
-        <div id="questList" class="quest-list"></div>
-      </section>
-
-      <p id="statusMessage" class="status-message" role="status" aria-live="polite"></p>
-    </main>
     <script src="/static/app.js"></script>
+    <script src="/static/dashboard.js"></script>
   </body>
 </html>

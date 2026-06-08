@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QuestLog — New Quest</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-icon">⚔️</span>
+          <span class="brand-name">QuestLog</span>
+        </div>
+        <div class="adventurer-card">
+          <div class="adv-avatar">🧙</div>
+          <div class="adv-name">Adventurer</div>
+          <div class="adv-level">Level <span id="sideLevel">—</span></div>
+          <div class="xp-track"><div class="xp-fill" id="sideXpBar" style="width:0%"></div></div>
+          <div class="adv-xp"><span id="sideXp">—</span> XP</div>
+          <div class="adv-streak">🔥 <span id="sideStreak">0</span> week streak</div>
+        </div>
+        <nav class="sidebar-nav">
+          <a href="/" class="nav-link">🗺️ Dashboard</a>
+          <a href="/new-quest" class="nav-link active">➕ New Quest</a>
+          <a href="/odoo-settings" class="nav-link">🔗 Odoo Settings</a>
+        </nav>
+      </aside>
+
+      <!-- Main content -->
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <h1>New Quest</h1>
+            <p>Define your goal and how to measure it.</p>
+          </div>
+          <div class="header-actions">
+            <a href="/" class="btn secondary">← Back to Board</a>
+          </div>
+        </div>
+
+        <div class="form-page">
+          <form id="newQuestForm">
+            <!-- Quest basics -->
+            <div class="panel">
+              <p class="panel-title">Quest Details</p>
+              <div class="form-grid">
+                <div class="field" style="grid-column:1/-1">
+                  <label for="qTitle">Title *</label>
+                  <input id="qTitle" name="title" required maxlength="120" placeholder="e.g. House Down Payment Fund" />
+                </div>
+                <div class="field">
+                  <label for="qCategory">Category</label>
+                  <select id="qCategory" name="category">
+                    <option value="">— Select —</option>
+                    <option value="Finance">💰 Finance</option>
+                    <option value="Health">💪 Health</option>
+                    <option value="Work">💼 Work</option>
+                    <option value="Creative">🎨 Creative</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="qIcon">Icon (emoji)</label>
+                  <input id="qIcon" name="icon" maxlength="8" placeholder="🏠" />
+                </div>
+                <div class="field">
+                  <label for="qDeadline">Deadline</label>
+                  <input id="qDeadline" name="deadline" type="datetime-local" />
+                </div>
+                <div class="field">
+                  <label for="qXp">XP Reward</label>
+                  <input id="qXp" name="xp_reward" type="number" min="0" step="1" value="100" />
+                </div>
+                <div class="field" style="grid-column:1/-1">
+                  <label for="qDesc">Description</label>
+                  <textarea id="qDesc" name="description" rows="2" placeholder="Optional flavor text / notes"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- Metrics -->
+            <div class="panel">
+              <p class="panel-title">Metrics</p>
+              <div id="metricBuilder" class="metric-builder"></div>
+              <button type="button" id="addMetricBtn" class="btn secondary add-metric-btn">+ Add Metric</button>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn amber">Create Quest</button>
+              <a href="/" class="btn ghost">Cancel</a>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+
+    <!-- Mobile bottom nav -->
+    <nav class="mobile-nav">
+      <a href="/"><span class="nav-icon">🗺️</span>Board</a>
+      <a href="/new-quest" class="active"><span class="nav-icon">➕</span>New Quest</a>
+      <a href="/odoo-settings"><span class="nav-icon">🔗</span>Odoo</a>
+    </nav>
+
+    <script src="/static/app.js"></script>
+    <script src="/static/new-quest.js"></script>
+  </body>
+</html>
