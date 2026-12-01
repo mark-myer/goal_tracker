@@ -5,10 +5,11 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 
 load_dotenv(override=False)
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
 from questlog import auth
+from questlog.assets import page
 from questlog.database import init_db
 from questlog.routers import events, metrics, odoo, quests
 from questlog.services.poller import start_scheduler, stop_scheduler
@@ -41,22 +42,22 @@ app.mount("/static", StaticFiles(directory="questlog/static"), name="static")
 
 @app.get("/")
 def index():
-    return FileResponse("questlog/static/index.html")
+    return page("index.html")
 
 
 @app.get("/new-quest")
 def new_quest_page():
-    return FileResponse("questlog/static/new-quest.html")
+    return page("new-quest.html")
 
 
 @app.get("/quest/{quest_id}")
 def quest_detail_page(quest_id: int):
-    return FileResponse("questlog/static/quest.html")
+    return page("quest.html")
 
 
 @app.get("/odoo-settings")
 def odoo_settings_page():
-    return FileResponse("questlog/static/odoo-settings.html")
+    return page("odoo-settings.html")
 
 
 FAVICON_SVG = (

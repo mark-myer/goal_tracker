@@ -22,6 +22,7 @@ from html import escape
 from urllib.parse import parse_qs, quote
 
 from dotenv import load_dotenv, set_key
+from questlog.assets import NO_CACHE, asset_url
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -166,7 +167,7 @@ def _login_page(next_path: str, error: str | None = None, status_code: int = 200
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>QuestLog — Sign in</title>
-    <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="{asset_url('style.css')}" />
   </head>
   <body>
     <main class="login-wrap">
@@ -181,7 +182,7 @@ def _login_page(next_path: str, error: str | None = None, status_code: int = 200
     </main>
   </body>
 </html>"""
-    return HTMLResponse(html, status_code=status_code)
+    return HTMLResponse(html, status_code=status_code, headers=NO_CACHE)
 
 
 async def login_form(request: Request) -> Response:
