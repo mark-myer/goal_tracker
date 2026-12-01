@@ -11,7 +11,12 @@ const api = {
     }
     if (!res.ok) {
       let msg = `Request failed (${res.status})`;
-      try { msg = (await res.json()).detail || msg; } catch (_) { /* ignore */ }
+      try {
+        const detail = (await res.json()).detail;
+        // FastAPI validation errors are a list of {loc, msg}; show their messages.
+        if (Array.isArray(detail)) msg = detail.map(d => d.msg).join('; ') || msg;
+        else if (detail) msg = detail;
+      } catch (_) { /* ignore */ }
       throw new Error(msg);
     }
     if (res.status === 204) return null;

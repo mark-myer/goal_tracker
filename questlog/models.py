@@ -1,7 +1,9 @@
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from questlog.services.transform import validate_transform
 
 
 class MetricSourceURLConfig(BaseModel):
@@ -26,6 +28,11 @@ class MetricBase(BaseModel):
     poll_interval_sec: int | None = None
     transform_expression: str | None = None
 
+    @field_validator("transform_expression")
+    @classmethod
+    def _check_transform(cls, value: str | None) -> str | None:
+        return validate_transform(value)
+
 
 class MetricCreate(MetricBase):
     current_value: float = 0
@@ -41,6 +48,11 @@ class MetricUpdate(BaseModel):
     source_type: str | None = None
     poll_interval_sec: int | None = None
     transform_expression: str | None = None
+
+    @field_validator("transform_expression")
+    @classmethod
+    def _check_transform(cls, value: str | None) -> str | None:
+        return validate_transform(value)
 
 
 class MetricOut(MetricBase):

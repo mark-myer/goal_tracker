@@ -67,7 +67,10 @@ def _metric_query(db: Session, metric_id: int) -> Metric | None:
 
 
 def _apply_and_emit(db: Session, metric: Metric, raw_value: float) -> tuple[float, float, float]:
-    transformed = apply_transform(raw_value, metric.transform_expression)
+    try:
+        transformed = apply_transform(raw_value, metric.transform_expression)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     progress, _completed = apply_metric_update(db, metric, raw_value, transformed)
     db.commit()
 
@@ -81,6 +84,14 @@ def _apply_and_emit(db: Session, metric: Metric, raw_value: float) -> tuple[floa
         }
     )
     return raw_value, transformed, progress
+
+
+def _fetch_or_502(fetch):
+    """Run a source fetch, turning upstream failures into a readable 502 instead of a 500."""
+    try:
+        return fetch()
+    except Exception as exc:  # noqa: BLE001 - httpx, xmlrpc and parsing errors all land here
+        raise HTTPException(status_code=502, detail=f"Fetching source failed: {exc}") from exc
 
 
 @router.post("/quests/{quest_id}/metrics", response_model=schemas.MetricOut)
@@ -157,19 +168,25 @@ def test_metric_source(metric_id: int, db: Session = Depends(get_db)):
     elif metric.source_type == "url":
         if not metric.url_source:
             raise HTTPException(status_code=400, detail="URL source config missing")
-        raw_value = asyncio.run(
-            fetch_url_metric(metric.url_source.url, metric.url_source.json_path, metric.url_source.headers)
+        raw_value = _fetch_or_502(
+            lambda: asyncio.run(
+                fetch_url_metric(metric.url_source.url, metric.url_source.json_path, metric.url_source.headers)
+            )
         )
     elif metric.source_type == "odoo":
         if not metric.odoo_source:
             raise HTTPException(status_code=400, detail="Odoo source config missing")
-        raw_value = fetch_odoo_metric(
-            metric.odoo_source.connection,
-            metric.odoo_source.odoo_model,
-            metric.odoo_source.odoo_domain,
-            metric.odoo_source.odoo_field,
-            metric.odoo_source.odoo_aggregate,
+        raw_value = _fetch_or_502(
+            lambda: fetch_odoo_metric(
+                metric.odoo_source.connection,
+                metric.odoo_source.odoo_model,
+                metric.odoo_source.odoo_domain,
+                metric.odoo_source.odoo_field,
+                metric.odoo_source.odoo_aggregate,
+            )
         )
+    elif metric.source_type == "webhook":
+        raise HTTPException(status_code=400, detail="Webhook metrics are updated by POSTing to their webhook URL")
     else:
         raise HTTPException(status_code=400, detail="Unsupported source type")
 
