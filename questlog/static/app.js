@@ -41,6 +41,7 @@ const api = {
   odooModels: (id) => api.request(`/odoo/connections/${id}/models`),
   odooFields: (id, m) => api.request(`/odoo/connections/${id}/fields?model=${encodeURIComponent(m)}`),
   incomeSummary: (periodId) => api.request(`/income/summary${periodId ? `?period_id=${periodId}` : ''}`),
+  incomeRecords: (start, end, streamId) => api.request(`/income/records?start=${start}&end=${end}${streamId != null ? `&stream_id=${streamId}` : ''}`),
   incomePeriods: () => api.request('/income/periods'),
   createIncomePeriod: (d) => api.request('/income/periods', { method: 'POST', body: JSON.stringify(d) }),
   updateIncomePeriod: (id, d) => api.request(`/income/periods/${id}`, { method: 'PUT', body: JSON.stringify(d) }),

@@ -1110,3 +1110,34 @@ hr {
   .inc-pace-pill { flex-wrap: wrap; border-radius: 12px; row-gap: 0.15rem; }
   .stream-card-actions { margin-left: 0; width: 100%; }
 }
+
+/* Drill-down */
+.inc-hint { margin: -0.5rem 0 1rem; }
+.inc-link {
+  all: unset; cursor: pointer; border-radius: 4px; color: inherit;
+  text-decoration: underline dotted rgba(196, 202, 216, 0.45); text-underline-offset: 4px;
+}
+.inc-link:hover { text-decoration-color: var(--ink); }
+.inc-link:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.inc-tile-rows .inc-link { display: block; text-decoration: none; padding: 0.05rem 0.25rem; margin: 0 -0.25rem; }
+.inc-tile-rows .inc-link:hover { background: rgba(255, 255, 255, 0.05); }
+.rec-overlay {
+  position: fixed; inset: 0; z-index: 250; display: flex; align-items: flex-start; justify-content: center;
+  background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(3px); padding: 4vh 1rem; overflow-y: auto;
+}
+.rec-dialog { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 14px; width: 100%; max-width: 1100px; padding: 1.25rem; }
+.rec-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
+.rec-head h2 { font-size: 1.1rem; margin: 0; }
+.rec-section { border-top: 1px solid var(--grid); padding-top: 1rem; margin-top: 1rem; }
+.rec-section:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.rec-section-head { display: flex; align-items: baseline; gap: 0.9rem; flex-wrap: wrap; }
+.rec-total { font-size: 1.3rem; font-weight: 700; }
+.rec-source { margin-top: 0.25rem; word-break: break-word; }
+.rec-callout { font-size: 0.85rem; margin: 0.6rem 0; }
+.rec-tools { margin-top: 0.6rem; }
+.rec-group-select { width: auto; font-size: 0.85rem; padding: 0.3rem 0.5rem; }
+.rec-groups .rec-table { margin-bottom: 0.5rem; }
+.rec-table td { font-size: 0.82rem; }
+.rec-detail { max-width: 280px; overflow-wrap: anywhere; }
+.rec-open { text-decoration: none; color: var(--ink-2); font-size: 1rem; }
+.rec-open:hover { color: var(--ink); }

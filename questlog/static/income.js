@@ -95,7 +95,7 @@ function legendInto(container, streams, withTarget = false) {
 
 // ── Hero, tiles ───────────────────────────────────────────────
 function renderHero(s) {
-  document.getElementById('heroValue').textContent = usd(s.ytd);
+  document.getElementById('heroValue').replaceChildren(drill(usd(s.ytd), { start: s.start, end: s.date, title: `since ${dayLabel(s.start, { month: 'short', day: 'numeric', year: 'numeric' })}` }));
   document.getElementById('heroSub').textContent =
     `of ${usd(s.target)} target · ${s.pct.toFixed(1)}% · through ${dayLabel(s.date, { month: 'long', day: 'numeric' })}`;
 
@@ -130,9 +130,9 @@ function renderHero(s) {
     `of ${s.workdays_total} in this goal${s.days_off_count ? ` (Mon–Fri, minus ${s.days_off_count} days off)` : ' (Mon–Fri)'}`;
 }
 
-function tile(container, { label, earned, target, rows, done, emptyNote }) {
+function tile(container, { label, earned, target, rows, done, emptyNote, range }) {
   container.replaceChildren(h('div', { class: 'inc-label' }, label));
-  const value = h('div', { class: 'inc-tile-value' }, usd(earned));
+  const value = h('div', { class: 'inc-tile-value' }, drill(usd(earned), range));
   if (target > 0) value.append(' ', h('small', {}, `/ ${usd(target)}`));
   container.append(value);
   if (target > 0) {
@@ -148,9 +148,10 @@ function tile(container, { label, earned, target, rows, done, emptyNote }) {
   if (rows.length) {
     const list = h('div', { class: 'inc-tile-rows' });
     for (const r of rows) {
-      list.append(h('div', { class: 'inc-tile-row' },
+      const row = h('span', { class: 'inc-tile-row' },
         h('span', { class: 'stream-dot', style: `background:${r.color};width:8px;height:8px;border-radius:2px` }),
-        r.name, h('b', {}, r.value)));
+        r.name, h('b', {}, r.value));
+      list.append(drill(row, { ...range, streamId: r.id }));
     }
     container.append(list);
   }
@@ -162,7 +163,8 @@ function renderTiles(s) {
     label: `Today · ${dayLabel(s.date)}`,
     earned: s.today.earned, target: s.today.target,
     emptyNote: s.today.day_off ? `${s.today.day_off} — day off, no target` : 'Weekend — no target, earnings still count',
-    rows: s.streams.filter(st => st.today).map(st => ({ name: st.name, color: st.color, value: usd(st.today) + unitNote(st, st.today_units) })),
+    rows: s.streams.filter(st => st.today).map(st => ({ id: st.id, name: st.name, color: st.color, value: usd(st.today) + unitNote(st, st.today_units) })),
+    range: { start: s.date, end: s.date, title: 'today' },
   });
   const weekWorkdaysLeft = s.week.days.filter(d => d.future && d.target > 0).length + (s.today.workday ? 1 : 0);
   const weekNeed = s.week.target - s.week.earned;
@@ -170,12 +172,14 @@ function renderTiles(s) {
     label: `This week · from ${dayLabel(s.week.start, { month: 'short', day: 'numeric' })}`,
     earned: s.week.earned, target: s.week.target,
     done: weekWorkdaysLeft && weekNeed > 0 ? `${usd(weekNeed / weekWorkdaysLeft)}/day for ${weekWorkdaysLeft} workday${weekWorkdaysLeft === 1 ? '' : 's'}` : '',
-    rows: s.streams.filter(st => st.week).map(st => ({ name: st.name, color: st.color, value: usd(st.week) + unitNote(st, st.week_units) })),
+    rows: s.streams.filter(st => st.week).map(st => ({ id: st.id, name: st.name, color: st.color, value: usd(st.week) + unitNote(st, st.week_units) })),
+    range: { start: s.week.start, end: isoAdd(s.week.start, 6) },
   });
   tile(document.getElementById('tileMonth'), {
     label: `This month · ${parseDay(s.month.start).toLocaleDateString(undefined, { month: 'long' })}`,
     earned: s.month.earned, target: s.month.target,
-    rows: s.streams.filter(st => st.month).map(st => ({ name: st.name, color: st.color, value: usd(st.month) })),
+    rows: s.streams.filter(st => st.month).map(st => ({ id: st.id, name: st.name, color: st.color, value: usd(st.month) })),
+    range: { start: s.month.start, end: isoOf(addDays(new Date(parseDay(s.month.start).getFullYear(), parseDay(s.month.start).getMonth() + 1, 1), -1)) },
   });
 }
 
@@ -236,6 +240,11 @@ function stackedColumns(container, items, s, opts) {
     // hit area: full slot height, wider than the bar
     const hit = el('rect', { class: 'mark-hit', x: m.left + slot * i, y: m.top, width: slot, height: plotH });
     g.append(hit);
+    if (it.select) {
+      g.style.cursor = 'pointer';
+      g.addEventListener('click', () => openRecords(it.select));
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRecords(it.select); } });
+    }
     const show = (e) => showTip(e, it.title, it.tipRows);
     g.addEventListener('pointermove', show);
     g.addEventListener('pointerleave', hideTip);
@@ -267,6 +276,7 @@ function renderWeek(s) {
       title: dayLabel(d.date, { weekday: 'long', month: 'short', day: 'numeric' }), tipRows,
       aria: `${dayLabel(d.date)}: ${usd(d.earned)} earned${d.target ? ` of ${usd(d.target)} target` : ''}${d.day_off ? `, day off (${d.day_off})` : ''}`,
       xLabelNote: d.day_off ? 'off' : null,
+      select: d.future ? null : { start: d.date, end: d.date },
     };
   });
   stackedColumns(document.getElementById('weekChart'), items, s,
@@ -278,6 +288,7 @@ function renderWeeks(s) {
     return {
       total: w.earned, target: w.target, byStream: w.by_stream,
       title: `Week of ${dayLabel(w.start, { month: 'short', day: 'numeric' })}`,
+      select: { start: w.start < s.start ? s.start : w.start, end: isoAdd(w.start, 6) < s.date ? isoAdd(w.start, 6) : s.date },
       tipRows: [{ value: usd(w.earned, true), label: 'Earned' }, { value: usd(w.target), label: 'Target', color: 'var(--pace-ink)' }, ...streamRows(w.by_stream, s)],
     };
   });
@@ -304,7 +315,7 @@ function renderWeeks(s) {
     cum += w.earned;
     const diff = w.earned - w.target;
     return h('tr', {},
-      h('td', {}, dayLabel(w.start, { month: 'short', day: 'numeric' })),
+      h('td', {}, drill(dayLabel(w.start, { month: 'short', day: 'numeric' }), { start: w.start < s.start ? s.start : w.start, end: isoAdd(w.start, 6) < s.date ? isoAdd(w.start, 6) : s.date })),
       h('td', { class: 'num' }, usd(w.earned)),
       h('td', { class: 'num' }, usd(w.target)),
       h('td', { class: 'num' }, (diff >= 0 ? '+' : '') + usd(diff)),
@@ -406,6 +417,12 @@ function renderCumulative(s) {
     showTip(e, title, rows);
   });
   overlay.addEventListener('pointerleave', () => { hideTip(); cross.setAttribute('opacity', 0); dot.setAttribute('opacity', 0); });
+  overlay.addEventListener('click', (e) => {
+    const box = svg.getBoundingClientRect();
+    const i = Math.round((((e.clientX - box.left) * (width / box.width)) - m.left) / plotW * (n - 1));
+    if (i >= 0 && i < daily.length) openRecords({ start: daily[i].date, end: daily[i].date });
+  });
+  overlay.style.cursor = 'pointer';
   svg.append(overlay);
   container.replaceChildren(svg);
 }
@@ -472,6 +489,10 @@ function renderHeat(s) {
       const title = date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
       hit.addEventListener('pointermove', (e) => showTip(e, title, rows));
       hit.addEventListener('pointerleave', hideTip);
+      if (!future) {
+        hit.style.cursor = 'pointer';
+        hit.addEventListener('click', () => openRecords({ start: iso, end: iso }));
+      }
       svg.append(hit);
     }
   }
@@ -493,7 +514,10 @@ function renderHeat(s) {
   document.getElementById('monthsTable').replaceChildren(h('div', { class: 'inc-table-scroll' }, h('table', { class: 'inc-table' },
     h('thead', {}, h('tr', {}, h('th', {}, 'Month'), h('th', { class: 'num' }, 'Earned'), h('th', { class: 'num' }, 'Target'), h('th', { class: 'num' }, 'Days with income'))),
     h('tbody', {}, ...s.months.map(r => h('tr', {},
-      h('td', {}, parseDay(r.start).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
+      h('td', {}, drill(parseDay(r.start).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), {
+        start: r.start < s.start ? s.start : r.start,
+        end: (() => { const e = isoOf(addDays(new Date(parseDay(r.start).getFullYear(), parseDay(r.start).getMonth() + 1, 1), -1)); return e < s.date ? e : s.date; })(),
+      })),
       h('td', { class: 'num' }, usd(r.earned)), h('td', { class: 'num' }, usd(r.target)), h('td', { class: 'num' }, r.days_with_income)))))));
 }
 
@@ -533,10 +557,10 @@ function renderStreams(s) {
     else status = `Synced ${timeAgo(st.last_synced_at)}`;
     return h('tr', {},
       h('td', {}, h('span', { class: 'inc-key' }, h('span', { class: 'inc-key-swatch', style: `background:${st.color}` }), st.name)),
-      h('td', { class: 'num' }, usd(st.ytd)),
+      h('td', { class: 'num' }, drill(usd(st.ytd), { start: s.start, end: s.date, streamId: st.id, title: `since ${dayLabel(s.start, { month: 'short', day: 'numeric', year: 'numeric' })}` })),
       h('td', { class: 'num' }, st.unit === 'hours' ? hrs(st.ytd_units) : '—'),
-      h('td', { class: 'num' }, usd(st.week)),
-      h('td', { class: 'num' }, usd(st.today)),
+      h('td', { class: 'num' }, drill(usd(st.week), { start: s.week.start, end: isoAdd(s.week.start, 6), streamId: st.id })),
+      h('td', { class: 'num' }, drill(usd(st.today), { start: s.date, end: s.date, streamId: st.id, title: 'today' })),
       h('td', { class: 'num' }, st.unit === 'hours' ? (st.current_rate != null ? `${usd(st.current_rate, st.current_rate % 1 !== 0)}/h` : '—') : '—'),
       h('td', {}, status));
   });
@@ -544,6 +568,131 @@ function renderStreams(s) {
     h('thead', {}, h('tr', {}, h('th', {}, 'Stream'), h('th', { class: 'num' }, 'So far'), h('th', { class: 'num' }, 'Hours'),
       h('th', { class: 'num' }, 'This week'), h('th', { class: 'num' }, 'Today'), h('th', { class: 'num' }, 'Rate'), h('th', {}, 'Status'))),
     h('tbody', {}, ...rows))));
+}
+
+// ── Drill-down: the records behind a total ────────────────────
+const isoAdd = (iso, n) => isoOf(addDays(parseDay(iso), n));
+const rangeLabel = (a, b) => a === b
+  ? dayLabel(a, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+  : `${dayLabel(a, { month: 'short', day: 'numeric' })} – ${dayLabel(b, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+
+// A button that opens the drill-down; looks like the text it wraps.
+function drill(content, opts) {
+  const b = h('button', { type: 'button', class: 'inc-link', title: 'See the records behind this' });
+  b.append(content);
+  b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openRecords(opts); });
+  return b;
+}
+
+function closeRecords() {
+  document.getElementById('recordsModal')?.remove();
+  document.removeEventListener('keydown', recordsEsc);
+}
+function recordsEsc(e) { if (e.key === 'Escape') closeRecords(); }
+
+async function openRecords({ start, end, streamId = null, title }) {
+  closeRecords();
+  hideTip();
+  const s = state.summary;
+  const stream = streamId != null ? s.streams.find(st => st.id === streamId) : null;
+  const heading = `${stream ? stream.name : 'All income'} · ${title || rangeLabel(start, end)}`;
+  const body = h('div', { class: 'rec-body' }, h('p', { class: 'inc-note' }, 'Loading records from the source…'));
+  const closeBtn = h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'Close' }, '✕');
+  const dialog = h('div', { class: 'rec-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': heading },
+    h('div', { class: 'rec-head' }, h('h2', {}, heading), closeBtn), body);
+  const overlay = h('div', { class: 'rec-overlay', id: 'recordsModal' }, dialog);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) closeRecords(); });
+  closeBtn.addEventListener('click', closeRecords);
+  document.addEventListener('keydown', recordsEsc);
+  document.body.append(overlay);
+  closeBtn.focus();
+
+  try {
+    const res = await api.incomeRecords(start, end, streamId);
+    body.replaceChildren(...res.streams.map(renderRecordSection));
+    if (!res.streams.length) body.append(h('p', { class: 'inc-note' }, 'No active income streams.'));
+  } catch (e) {
+    body.replaceChildren(h('p', { class: 'inc-warn' }, `Couldn't load records: ${e.message}`));
+  }
+}
+
+function fmtUnits(st, units) {
+  return st.unit === 'hours' ? hrs(units) : usd(units, true);
+}
+
+function renderRecordSection(st) {
+  const section = h('section', { class: 'rec-section' });
+  const head = h('div', { class: 'rec-section-head' },
+    h('span', { class: 'inc-key' }, h('span', { class: 'inc-key-swatch', style: `background:${st.color}` }), h('strong', {}, st.name)),
+    h('span', { class: 'rec-total' }, usd(st.total_amount, true)),
+    h('span', { class: 'inc-note', style: 'margin:0' },
+      `${st.unit === 'hours' ? hrs(st.total_units) + ' · ' : ''}${st.records.length}${st.truncated ? '+' : ''} record${st.records.length === 1 ? '' : 's'}`));
+  section.append(head);
+  if (st.source) section.append(h('div', { class: 'inc-note rec-source' }, `Source: ${st.source}`));
+  if (st.error) {
+    section.append(h('p', { class: 'inc-warn' }, `⚠ Couldn't load records: ${st.error}`));
+    return section;
+  }
+  if (Math.abs(st.total_units - st.synced_units) > 0.005) {
+    section.append(h('p', { class: 'inc-warn rec-callout' },
+      `⚠ The dashboard has ${fmtUnits(st, st.synced_units)} for this range, but the source now has ${fmtUnits(st, st.total_units)}. ` +
+      'Use “Sync now” to update the dashboard.'));
+  }
+  if (st.truncated) section.append(h('p', { class: 'inc-note' }, 'Showing the newest 2,000 records; pick a shorter range to see all.'));
+  if (!st.records.length) { section.append(h('p', { class: 'inc-note' }, 'No records in this range.')); return section; }
+
+  // Group-by summary: makes it quick to spot records that shouldn't count
+  // (another employee's timesheets, an internal project, …).
+  const groupable = st.columns.filter(c => c.key !== 'name');
+  const summary = h('div', { class: 'rec-groups' });
+  if (groupable.length) {
+    const select = h('select', { class: 'rec-group-select', 'aria-label': 'Group totals by' },
+      h('option', { value: '' }, 'No grouping'),
+      ...groupable.map(c => h('option', { value: c.key }, `Totals by ${c.label}`)));
+    const renderGroups = () => {
+      const key = select.value;
+      summary.replaceChildren();
+      if (!key) return;
+      const groups = new Map();
+      for (const r of st.records) {
+        const k = String(r.details[key] || '—');
+        const g = groups.get(k) || { units: 0, amount: 0, n: 0 };
+        g.units += r.units; g.amount += r.amount || 0; g.n += 1;
+        groups.set(k, g);
+      }
+      const rows = [...groups.entries()].sort((a, b) => b[1].amount - a[1].amount);
+      summary.append(h('table', { class: 'inc-table rec-table' },
+        h('thead', {}, h('tr', {}, h('th', {}, select.selectedOptions[0].textContent.replace('Totals by ', '')),
+          h('th', { class: 'num' }, st.value_label || 'Units'), h('th', { class: 'num' }, 'Amount'), h('th', { class: 'num' }, 'Records'))),
+        h('tbody', {}, ...rows.map(([k, g]) => h('tr', {}, h('td', {}, k),
+          h('td', { class: 'num' }, fmtUnits(st, g.units)), h('td', { class: 'num' }, usd(g.amount, true)), h('td', { class: 'num' }, g.n))))));
+    };
+    select.addEventListener('change', renderGroups);
+    section.append(h('div', { class: 'rec-tools' }, select));
+    // Default to the column most likely to reveal extra records.
+    const preferred = ['employee_id', 'user_id', 'project_id'].find(k => groupable.some(c => c.key === k));
+    if (preferred && st.kind === 'odoo') { select.value = preferred; renderGroups(); }
+  }
+  section.append(summary);
+
+  const cols = st.columns;
+  const table = h('table', { class: 'inc-table rec-table' },
+    h('thead', {}, h('tr', {},
+      h('th', {}, 'Date'),
+      h('th', { class: 'num' }, st.value_label || 'Units'),
+      st.unit === 'hours' ? h('th', { class: 'num' }, 'Rate') : null,
+      h('th', { class: 'num' }, 'Amount'),
+      ...cols.map(c => h('th', {}, c.label)),
+      h('th', {}))),
+    h('tbody', {}, ...st.records.map(r => h('tr', {},
+      h('td', { style: 'white-space:nowrap' }, dayLabel(r.day, { weekday: 'short', month: 'short', day: 'numeric' })),
+      h('td', { class: 'num' }, st.unit === 'hours' ? hrs(r.units) : usd(r.units, true)),
+      st.unit === 'hours' ? h('td', { class: 'num' }, r.rate != null ? `${usd(r.rate, r.rate % 1 !== 0)}/h` : h('span', { class: 'inc-warn' }, 'no rate')) : null,
+      h('td', { class: 'num' }, r.amount != null ? usd(r.amount, true) : '—'),
+      ...cols.map(c => h('td', { class: 'rec-detail' }, String(r.details[c.key] ?? ''))),
+      h('td', {}, r.url ? h('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', class: 'rec-open', title: 'Open in Odoo' }, '↗') : '')))));
+  section.append(h('div', { class: 'inc-table-scroll' }, table));
+  return section;
 }
 
 // ── Page ──────────────────────────────────────────────────────

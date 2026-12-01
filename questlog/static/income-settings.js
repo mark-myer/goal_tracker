@@ -8,7 +8,9 @@ const ODOO_PRESETS = {
   timesheet: {
     label: 'Timesheet hours (my timesheets)',
     model: 'account.analytic.line', date: 'date', value: 'unit_amount',
-    domain: '[["user_id","=","me"],["project_id","!=",false]]', unit: 'hours',
+    // Match on the employee's linked user: a timesheet's own user_id can be you even when
+    // it was logged for someone else (e.g. entered on their behalf).
+    domain: '[["employee_id.user_id","=","me"],["project_id","!=",false]]', unit: 'hours',
   },
   custom: { label: 'Custom (e.g. commission records)' },
 };

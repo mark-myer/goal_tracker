@@ -93,7 +93,8 @@ Set it up under **Income Setup** (`/income-settings`):
 3. **Income streams**, each synced into a per-day ledger:
    - **GPI hours**: Grace Press time clock hours (needs `GPI_API_URL` / `GPI_API_TOKEN`).
    - **Odoo**: sums a field per day across matching records. The *Timesheet hours* preset
-     uses `account.analytic.line` → `unit_amount` by `date` for your user. For commissions,
+     uses `account.analytic.line` → `unit_amount` by `date` where the timesheet's employee is
+     linked to your Odoo user. For commissions,
      pick the model that holds your commission records, its date field and amount field,
      and set *Counts as* to dollars. Use **Preview** to check the numbers before saving.
    - **Manual**: amounts you enter by date.
@@ -104,6 +105,12 @@ The target is spread evenly over the goal's workdays (Mon–Fri minus days off).
 on the day it was earned (the day worked, or the record's date). Streams sync every 15
 minutes (`INCOME_SYNC_SEC`), when saved, and from **Sync now**; a failed sync keeps the last
 good data and shows the error on the stream. Dates use US Eastern time (`QUESTLOG_TZ`).
+
+Click any amount, day, bar, week or month on the dashboard to see the records behind it:
+Odoo records (with description, project, task, employee and user, and a link to open each in
+Odoo), GPI punches, or manual entries. Each is priced at the rate in effect that day, and you
+can group totals by employee, user or project to spot records that shouldn't count. If the
+source has changed since the last sync, the panel says so.
 
 The dashboard shows progress against target and pace (ahead or behind, in dollars and
 workdays), the projected total by the goal's end, what's needed per remaining workday,
