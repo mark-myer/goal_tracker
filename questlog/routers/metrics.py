@@ -7,8 +7,8 @@ from questlog import models as schemas
 from questlog.database import Metric, MetricHistory, MetricSourceOdoo, MetricSourceURL, Quest, get_db
 from questlog.routers.events import broadcast_event
 from questlog.services.odoo_fetcher import fetch_odoo_metric
-from questlog.services.poller import schedule_metric
-from questlog.services.progress import apply_metric_update, quest_progress
+from questlog.services.poller import schedule_metric, unschedule_metric
+from questlog.services.progress import apply_metric_update, sync_quest_completion
 from questlog.services.transform import apply_transform
 from questlog.services.url_fetcher import fetch_url_metric
 
@@ -119,6 +119,23 @@ def update_metric(metric_id: int, payload: schemas.MetricUpdate, db: Session = D
     db.refresh(metric)
     schedule_metric(metric)
     return schemas.MetricOut.model_validate(metric)
+
+
+@router.delete("/metrics/{metric_id}")
+def delete_metric(metric_id: int, db: Session = Depends(get_db)):
+    metric = _metric_query(db, metric_id)
+    if not metric:
+        raise HTTPException(status_code=404, detail="Metric not found")
+
+    quest = metric.quest
+    quest.metrics.remove(metric)  # delete-orphan removes the row and its history/sources
+    db.flush()
+    progress, _completed = sync_quest_completion(db, quest)
+    db.commit()
+    unschedule_metric(metric_id)
+
+    broadcast_event({"metric_id": metric_id, "quest_id": quest.id, "quest_progress": progress, "deleted": True})
+    return {"deleted": True}
 
 
 @router.get("/metrics/{metric_id}/history", response_model=list[schemas.MetricHistoryOut])

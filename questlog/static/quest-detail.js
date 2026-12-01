@@ -169,6 +169,7 @@ function openEditMetricModal(metric) {
         <div class="form-actions" style="margin-top:1rem">
           <button type="submit" class="btn amber">Save Metric</button>
           <button type="button" id="cancelMetricEdit" class="btn ghost">Cancel</button>
+          <button type="button" id="deleteMetric" class="btn danger" style="margin-left:auto">🗑 Delete</button>
         </div>
       </form>
     </div>`;
@@ -186,6 +187,7 @@ function openEditMetricModal(metric) {
   overlay.querySelector('#cancelMetricEdit').addEventListener('click', () => overlay.remove());
   overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
   overlay.querySelector('#editMetricForm').addEventListener('submit', (e) => handleEditMetricSubmit(e, metric.id));
+  overlay.querySelector('#deleteMetric').addEventListener('click', () => handleDeleteMetric(metric));
   overlay.querySelector('#emLabel').focus();
 }
 
@@ -213,6 +215,18 @@ async function handleEditMetricSubmit(e, metricId) {
     showToast(`Save failed: ${err.message}`, 'error');
     btn.disabled = false;
     btn.textContent = 'Save Metric';
+  }
+}
+
+async function handleDeleteMetric(metric) {
+  if (!confirm(`Delete metric "${metric.label}" and its history? This can't be undone.`)) return;
+  try {
+    await api.deleteMetric(metric.id);
+    document.getElementById('editMetricModal')?.remove();
+    await Promise.all([renderQuest(), loadSidebar()]);
+    showToast('Metric deleted.', 'success');
+  } catch (err) {
+    showToast(`Delete failed: ${err.message}`, 'error');
   }
 }
 
@@ -369,7 +383,11 @@ function metricCardHtml(m, history, catColor) {
         <form class="log-form" data-metric-id="${m.id}">
           <input type="number" step="any" placeholder="Log value" required />
           <button type="submit" class="btn sm primary">Log</button>
-        </form>` : `
+        </form>` : m.source_type === 'webhook' ? `
+        <div class="transform-preview">
+          Push updates: <code>POST /webhook/metric/${m.id}</code> with <code>{"value": …}</code>
+          and <code>Authorization: Bearer &lt;token&gt;</code>
+        </div>` : `
         <form class="log-form" data-metric-id="${m.id}" data-test>
           <button type="submit" class="btn sm secondary" style="width:100%">▶ Refresh from source</button>
         </form>`}

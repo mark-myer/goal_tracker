@@ -29,6 +29,7 @@ const api = {
   deleteQuest: (id) => api.request(`/quests/${id}`, { method: 'DELETE' }),
   addMetric: (qid, d) => api.request(`/quests/${qid}/metrics`, { method: 'POST', body: JSON.stringify(d) }),
   updateMetric: (id, d) => api.request(`/metrics/${id}`, { method: 'PATCH', body: JSON.stringify(d) }),
+  deleteMetric: (id) => api.request(`/metrics/${id}`, { method: 'DELETE' }),
   logMetric: (id, v) => api.request(`/metrics/${id}/log`, { method: 'POST', body: JSON.stringify({ raw_value: v }) }),
   testMetric: (id) => api.request(`/metrics/${id}/test`, { method: 'POST' }),
   metricHistory: (id, n = 50) => api.request(`/metrics/${id}/history?limit=${n}`),
