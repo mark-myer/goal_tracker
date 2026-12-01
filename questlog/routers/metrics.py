@@ -7,6 +7,7 @@ from questlog import models as schemas
 from questlog.database import Metric, MetricHistory, MetricSourceOdoo, MetricSourceURL, Quest, get_db
 from questlog.routers.events import broadcast_event
 from questlog.services.odoo_fetcher import fetch_odoo_metric
+from questlog.services.poller import schedule_metric
 from questlog.services.progress import apply_metric_update, quest_progress
 from questlog.services.transform import apply_transform
 from questlog.services.url_fetcher import fetch_url_metric
@@ -90,6 +91,7 @@ def add_metric(quest_id: int, payload: schemas.MetricCreate, db: Session = Depen
     metric = create_metric_internal(db, quest_id, payload)
     db.commit()
     db.refresh(metric)
+    schedule_metric(metric)
     return schemas.MetricOut.model_validate(metric)
 
 
@@ -104,6 +106,7 @@ def update_metric(metric_id: int, payload: schemas.MetricUpdate, db: Session = D
 
     db.commit()
     db.refresh(metric)
+    schedule_metric(metric)
     return schemas.MetricOut.model_validate(metric)
 
 
@@ -172,18 +175,3 @@ def test_metric_source(metric_id: int, db: Session = Depends(get_db)):
 
     raw, transformed, _progress = _apply_and_emit(db, metric, raw_value)
     return schemas.SourceTestResponse(metric_id=metric.id, raw_value=raw, transformed_value=transformed)
-
-
-@router.post("/webhook/metric/{metric_id}")
-def webhook_update(metric_id: int, payload: schemas.WebhookValueRequest, db: Session = Depends(get_db)):
-    metric = _metric_query(db, metric_id)
-    if not metric:
-        raise HTTPException(status_code=404, detail="Metric not found")
-
-    raw, transformed = _apply_and_emit(db, metric, payload.value)
-    return {
-        "metric_id": metric.id,
-        "raw_value": raw,
-        "value": transformed,
-        "progress_pct": quest_progress(metric.quest),
-    }

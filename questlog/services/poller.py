@@ -1,5 +1,7 @@
 import asyncio
+import logging
 
+from apscheduler.jobstores.base import JobLookupError
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy.orm import selectinload
 
@@ -10,7 +12,16 @@ from questlog.services.progress import apply_metric_update
 from questlog.services.transform import apply_transform
 from questlog.services.url_fetcher import fetch_url_metric
 
+log = logging.getLogger(__name__)
+
 scheduler = BackgroundScheduler(daemon=True)
+
+POLLABLE_SOURCES = {"url", "odoo"}
+MIN_POLL_INTERVAL_SEC = 10
+
+
+def _job_id(metric_id: int) -> str:
+    return f"metric-{metric_id}"
 
 
 def _poll_metric(metric_id: int) -> None:
@@ -27,6 +38,7 @@ def _poll_metric(metric_id: int) -> None:
             .first()
         )
         if not metric:
+            unschedule_metric(metric_id)
             return
 
         if metric.source_type == "url" and metric.url_source:
@@ -55,8 +67,36 @@ def _poll_metric(metric_id: int) -> None:
                 "quest_progress": progress,
             }
         )
+    except Exception:
+        db.rollback()
+        log.exception("Polling metric %s failed", metric_id)
     finally:
         db.close()
+
+
+def schedule_metric(metric: Metric) -> None:
+    """Add, update or remove the polling job for a metric to match its current config."""
+    # Remove first: replace_existing is ignored for jobs added before the
+    # scheduler starts, which would leave a stale duplicate behind.
+    unschedule_metric(metric.id)
+    interval = metric.poll_interval_sec
+    if metric.source_type not in POLLABLE_SOURCES or not interval or interval <= 0:
+        return
+    scheduler.add_job(
+        _poll_metric,
+        "interval",
+        seconds=max(interval, MIN_POLL_INTERVAL_SEC),
+        id=_job_id(metric.id),
+        args=[metric.id],
+        replace_existing=True,
+    )
+
+
+def unschedule_metric(metric_id: int) -> None:
+    try:
+        scheduler.remove_job(_job_id(metric_id))
+    except JobLookupError:
+        pass
 
 
 def start_scheduler() -> None:
@@ -65,16 +105,8 @@ def start_scheduler() -> None:
 
     db = SessionLocal()
     try:
-        metrics = db.query(Metric).filter(Metric.poll_interval_sec.is_not(None)).all()
-        for metric in metrics:
-            scheduler.add_job(
-                _poll_metric,
-                "interval",
-                seconds=metric.poll_interval_sec,
-                id=f"metric-{metric.id}",
-                args=[metric.id],
-                replace_existing=True,
-            )
+        for metric in db.query(Metric).filter(Metric.poll_interval_sec.is_not(None)).all():
+            schedule_metric(metric)
     finally:
         db.close()
 

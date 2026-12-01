@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, selectinload
 from questlog import models as schemas
 from questlog.database import Metric, Quest, get_db
 from questlog.routers.metrics import create_metric_internal
+from questlog.services.poller import schedule_metric, unschedule_metric
 from questlog.services.progress import ensure_user, quest_progress
 
 router = APIRouter()
@@ -52,6 +53,8 @@ def create_quest(payload: schemas.QuestCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(quest)
     quest = db.query(Quest).options(selectinload(Quest.metrics)).filter(Quest.id == quest.id).one()
+    for metric in quest.metrics:
+        schedule_metric(metric)
     return _serialize_quest(quest)
 
 
@@ -82,8 +85,11 @@ def delete_quest(quest_id: int, db: Session = Depends(get_db)):
     quest = db.query(Quest).filter(Quest.id == quest_id).first()
     if not quest:
         raise HTTPException(status_code=404, detail="Quest not found")
+    metric_ids = [metric.id for metric in quest.metrics]
     db.delete(quest)
     db.commit()
+    for metric_id in metric_ids:
+        unschedule_metric(metric_id)
     return {"deleted": True}
 
 
