@@ -1,15 +1,59 @@
 import datetime as dt
 import os
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, create_engine
+import logging
+
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    TypeDecorator,
+    create_engine,
+    inspect,
+    text,
+)
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+
+log = logging.getLogger(__name__)
 
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./questlog.db")
 
 
+class UTCDateTime(TypeDecorator):
+    """Store datetimes as naive UTC and hand them back timezone-aware.
+
+    SQLite has no timezone support, so plain DateTime columns came back naive
+    and were serialized without an offset, which browsers read as local time.
+    """
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=dt.timezone.utc)
+        return value.astimezone(dt.timezone.utc).replace(tzinfo=None)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return value.replace(tzinfo=dt.timezone.utc)
+
+
+def utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
 class Base(DeclarativeBase):
-    pass
+    type_annotation_map = {dt.datetime: UTCDateTime}
 
 
 engine = create_engine(
@@ -27,13 +71,13 @@ class Quest(Base):
     description: Mapped[str | None] = mapped_column(Text)
     category: Mapped[str | None] = mapped_column(String)
     icon: Mapped[str | None] = mapped_column(String)
-    deadline: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    deadline: Mapped[dt.datetime | None] = mapped_column(UTCDateTime)
     status: Mapped[str] = mapped_column(String, default="active", nullable=False)
     xp_reward: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    created_at: Mapped[dt.datetime] = mapped_column(
-        DateTime, default=lambda: dt.datetime.now(dt.timezone.utc), nullable=False
-    )
-    completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    # XP actually granted for the current completion; revoked if the quest reopens.
+    xp_awarded: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+    completed_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime)
 
     metrics: Mapped[list["Metric"]] = relationship(back_populates="quest", cascade="all, delete-orphan")
 
@@ -49,7 +93,7 @@ class Metric(Base):
     unit: Mapped[str | None] = mapped_column(String)
     source_type: Mapped[str] = mapped_column(String, default="manual", nullable=False)
     poll_interval_sec: Mapped[int | None] = mapped_column(Integer)
-    last_polled_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    last_polled_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime)
     transform_expression: Mapped[str | None] = mapped_column(String)
 
     quest: Mapped[Quest] = relationship(back_populates="metrics")
@@ -90,9 +134,7 @@ class MetricHistory(Base):
     metric_id: Mapped[int] = mapped_column(ForeignKey("metrics.id"), nullable=False)
     raw_value: Mapped[float] = mapped_column(Float, nullable=False)
     value: Mapped[float] = mapped_column(Float, nullable=False)
-    recorded_at: Mapped[dt.datetime] = mapped_column(
-        DateTime, default=lambda: dt.datetime.now(dt.timezone.utc), nullable=False
-    )
+    recorded_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
 
     metric: Mapped[Metric] = relationship(back_populates="history")
 
@@ -119,8 +161,48 @@ class User(Base):
     level: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
 
-def init_db() -> None:
-    Base.metadata.create_all(bind=engine)
+# ── Migrations ─────────────────────────────────────────────────
+# create_all() only creates missing tables; it never alters existing ones.
+# Each migration upgrades an existing database by one version and must be
+# idempotent. Fresh databases are created at the latest version directly.
+
+
+def _has_column(conn: Connection, table: str, column: str) -> bool:
+    return any(col["name"] == column for col in inspect(conn).get_columns(table))
+
+
+def _m1_quest_xp_awarded(conn: Connection) -> None:
+    if not _has_column(conn, "quests", "xp_awarded"):
+        conn.execute(text("ALTER TABLE quests ADD COLUMN xp_awarded INTEGER NOT NULL DEFAULT 0"))
+    # Quests completed before this column existed already granted their XP.
+    conn.execute(text("UPDATE quests SET xp_awarded = xp_reward WHERE status = 'completed'"))
+
+
+MIGRATIONS = [
+    (1, _m1_quest_xp_awarded),
+]
+LATEST_VERSION = MIGRATIONS[-1][0] if MIGRATIONS else 0
+
+
+def init_db(bind=None) -> None:
+    bind = bind or engine
+    fresh = not inspect(bind).has_table("quests")
+    Base.metadata.create_all(bind=bind)
+
+    with bind.begin() as conn:
+        conn.execute(text("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)"))
+        row = conn.execute(text("SELECT version FROM schema_version")).first()
+        if row is None:
+            current = LATEST_VERSION if fresh else 0
+            conn.execute(text("INSERT INTO schema_version (version) VALUES (:v)"), {"v": current})
+        else:
+            current = row[0]
+
+        for version, migrate in MIGRATIONS:
+            if version > current:
+                log.info("Applying database migration %s (%s)", version, migrate.__name__)
+                migrate(conn)
+                conn.execute(text("UPDATE schema_version SET version = :v"), {"v": version})
 
 
 def get_db():
