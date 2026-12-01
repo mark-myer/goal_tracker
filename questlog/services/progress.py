@@ -1,10 +1,10 @@
-import datetime as dt
-
 from sqlalchemy.orm import Session
 
-from questlog.database import Metric, MetricHistory, Quest, User
+from questlog.database import Metric, MetricHistory, Quest, User, utcnow
 
-LEVEL_THRESHOLDS = [0, 100, 250, 500, 1000, 2000]
+# XP needed to reach each level; beyond the last entry each level doubles.
+LEVEL_THRESHOLDS = [0, 100, 250, 500, 1000, 2000, 4000, 8000]
+QUEST_STATUSES = ("active", "completed", "abandoned")
 
 
 def metric_progress(metric: Metric) -> float:
@@ -19,12 +19,22 @@ def quest_progress(quest: Quest) -> float:
     return sum(metric_progress(metric) for metric in quest.metrics) / len(quest.metrics)
 
 
-def derive_level(total_xp: int) -> int:
+def level_threshold(level: int) -> int:
+    if level < len(LEVEL_THRESHOLDS):
+        return LEVEL_THRESHOLDS[level]
+    return LEVEL_THRESHOLDS[-1] * 2 ** (level - len(LEVEL_THRESHOLDS) + 1)
+
+
+def level_info(total_xp: int) -> tuple[int, int, int]:
+    """Return (level, xp at start of this level, xp needed for the next level)."""
     level = 0
-    for idx, threshold in enumerate(LEVEL_THRESHOLDS):
-        if total_xp >= threshold:
-            level = idx
-    return level
+    while total_xp >= level_threshold(level + 1):
+        level += 1
+    return level, level_threshold(level), level_threshold(level + 1)
+
+
+def derive_level(total_xp: int) -> int:
+    return level_info(total_xp)[0]
 
 
 def ensure_user(db: Session) -> User:
@@ -36,24 +46,59 @@ def ensure_user(db: Session) -> User:
     return user
 
 
-def apply_metric_update(db: Session, metric: Metric, raw_value: float, transformed_value: float) -> tuple[float, bool]:
-    metric.current_value = transformed_value
-    metric.last_polled_at = dt.datetime.now(dt.timezone.utc)
-    db.add(MetricHistory(metric_id=metric.id, raw_value=raw_value, value=transformed_value))
+def _grant(user: User, amount: int) -> None:
+    user.total_xp = max(0, user.total_xp + amount)
+    user.level = derive_level(user.total_xp)
 
-    completed_now = False
-    quest = metric.quest
-    progress = quest_progress(quest)
 
-    if progress >= 100 and quest.status != "completed":
-        quest.status = "completed"
-        quest.completed_at = dt.datetime.now(dt.timezone.utc)
-        user = ensure_user(db)
-        user.total_xp += quest.xp_reward
-        user.level = derive_level(user.total_xp)
-        completed_now = True
-    elif progress < 100 and quest.status == "completed":
-        quest.status = "active"
+def set_quest_status(db: Session, quest: Quest, status: str) -> bool:
+    """Change a quest's status, granting or revoking XP. Returns True if it just completed.
+
+    XP is granted on entering "completed" and taken back on leaving it, so a
+    quest can't be completed repeatedly to farm XP.
+    """
+    if status not in QUEST_STATUSES:
+        raise ValueError(f"Unknown quest status '{status}'")
+    if status == quest.status:
+        return False
+
+    user = ensure_user(db)
+    if quest.status == "completed":
+        _grant(user, -quest.xp_awarded)
+        quest.xp_awarded = 0
         quest.completed_at = None
 
-    return progress, completed_now
+    quest.status = status
+    if status == "completed":
+        quest.completed_at = utcnow()
+        quest.xp_awarded = quest.xp_reward
+        _grant(user, quest.xp_reward)
+        return True
+    return False
+
+
+def sync_xp_reward(db: Session, quest: Quest) -> None:
+    """If a completed quest's reward was edited, adjust the XP already granted."""
+    if quest.status == "completed" and quest.xp_awarded != quest.xp_reward:
+        _grant(ensure_user(db), quest.xp_reward - quest.xp_awarded)
+        quest.xp_awarded = quest.xp_reward
+
+
+def sync_quest_completion(db: Session, quest: Quest) -> tuple[float, bool]:
+    """Complete or reopen an active/completed quest to match its metrics.
+
+    Abandoned quests are left alone. Returns (progress, completed_now).
+    """
+    progress = quest_progress(quest)
+    if quest.status == "active" and progress >= 100:
+        return progress, set_quest_status(db, quest, "completed")
+    if quest.status == "completed" and quest.metrics and progress < 100:
+        set_quest_status(db, quest, "active")
+    return progress, False
+
+
+def apply_metric_update(db: Session, metric: Metric, raw_value: float, transformed_value: float) -> tuple[float, bool]:
+    metric.current_value = transformed_value
+    metric.last_polled_at = utcnow()
+    db.add(MetricHistory(metric_id=metric.id, raw_value=raw_value, value=transformed_value))
+    return sync_quest_completion(db, metric.quest)

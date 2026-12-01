@@ -86,15 +86,12 @@ function formatNum(v, unit) {
   return unit ? `${s} ${escapeHtml(unit)}` : s;
 }
 
-function xpToNextLevel(totalXp) {
-  const thresholds = [0, 100, 250, 500, 1000, 2000, 4000, 8000];
-  for (let i = 0; i < thresholds.length - 1; i++) {
-    if (totalXp < thresholds[i + 1]) {
-      const pct = (totalXp - thresholds[i]) / (thresholds[i + 1] - thresholds[i]);
-      return { pct: Math.min(1, pct), next: thresholds[i + 1], curr: thresholds[i] };
-    }
-  }
-  return { pct: 1, next: null, curr: thresholds[thresholds.length - 1] };
+// Fraction of the way from the current level to the next, using the
+// thresholds the server returns in /user/stats.
+function xpProgress(stats) {
+  const span = stats.next_level_xp - stats.level_floor_xp;
+  const pct = span > 0 ? (stats.total_xp - stats.level_floor_xp) / span : 1;
+  return { pct: Math.max(0, Math.min(1, pct)) };
 }
 
 /* ─── Toast ─── */

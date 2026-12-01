@@ -10,7 +10,7 @@ async function loadSidebar() {
     document.getElementById('sideLevel').textContent  = stats.level;
     document.getElementById('sideXp').textContent     = stats.total_xp.toLocaleString();
     document.getElementById('sideStreak').textContent = stats.streak;
-    const xpInfo = xpToNextLevel(stats.total_xp);
+    const xpInfo = xpProgress(stats);
     document.getElementById('sideXpBar').style.width  = `${(xpInfo.pct * 100).toFixed(1)}%`;
   } catch (_) { /* ignore */ }
 }
@@ -91,7 +91,7 @@ async function renderQuest() {
 
     ${quest.status === 'completed' ? `
       <div class="panel" style="border-color:rgba(60,196,122,0.3);background:rgba(60,196,122,0.06);margin-top:1rem">
-        <p style="margin:0;color:var(--success);font-weight:600">✅ Quest completed! +${quest.xp_reward} XP awarded.</p>
+        <p style="margin:0;color:var(--success);font-weight:600">✅ Quest completed! +${quest.xp_awarded} XP awarded.</p>
       </div>` : ''}
 
     <h2 style="font-size:0.8rem;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:var(--muted);margin:1.5rem 0 0.75rem">Metrics</h2>

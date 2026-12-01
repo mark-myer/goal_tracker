@@ -9,7 +9,7 @@ async function loadSidebar() {
     document.getElementById('sideLevel').textContent  = stats.level;
     document.getElementById('sideXp').textContent     = stats.total_xp.toLocaleString();
     document.getElementById('sideStreak').textContent = stats.streak;
-    const xpInfo = xpToNextLevel(stats.total_xp);
+    const xpInfo = xpProgress(stats);
     document.getElementById('sideXpBar').style.width  = `${(xpInfo.pct * 100).toFixed(1)}%`;
   } catch (_) { /* ignore */ }
 }

@@ -1,4 +1,5 @@
 import datetime as dt
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -70,13 +71,14 @@ class QuestUpdate(BaseModel):
     category: str | None = None
     icon: str | None = None
     deadline: dt.datetime | None = None
-    status: str | None = None
+    status: Literal["active", "completed", "abandoned"] | None = None
     xp_reward: int | None = Field(default=None, ge=0)
 
 
 class QuestOut(QuestBase):
     id: int
     status: str
+    xp_awarded: int = 0
     created_at: dt.datetime
     completed_at: dt.datetime | None = None
     progress_pct: float
@@ -144,4 +146,6 @@ class OdooConnectionOut(BaseModel):
 class UserStats(BaseModel):
     total_xp: int
     level: int
+    level_floor_xp: int
+    next_level_xp: int
     streak: int = 0

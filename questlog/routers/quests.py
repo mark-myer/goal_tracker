@@ -5,7 +5,13 @@ from questlog import models as schemas
 from questlog.database import Metric, Quest, get_db
 from questlog.routers.metrics import create_metric_internal
 from questlog.services.poller import schedule_metric, unschedule_metric
-from questlog.services.progress import ensure_user, quest_progress
+from questlog.services.progress import (
+    ensure_user,
+    level_info,
+    quest_progress,
+    set_quest_status,
+    sync_xp_reward,
+)
 
 router = APIRouter()
 
@@ -20,6 +26,7 @@ def _serialize_quest(quest: Quest) -> schemas.QuestOut:
         deadline=quest.deadline,
         status=quest.status,
         xp_reward=quest.xp_reward,
+        xp_awarded=quest.xp_awarded,
         created_at=quest.created_at,
         completed_at=quest.completed_at,
         progress_pct=quest_progress(quest),
@@ -72,8 +79,14 @@ def update_quest(quest_id: int, payload: schemas.QuestUpdate, db: Session = Depe
     if not quest:
         raise HTTPException(status_code=404, detail="Quest not found")
 
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    status = changes.pop("status", None)
+    for field, value in changes.items():
         setattr(quest, field, value)
+
+    sync_xp_reward(db, quest)
+    if status is not None:
+        set_quest_status(db, quest, status)
 
     db.commit()
     db.refresh(quest)
@@ -97,4 +110,11 @@ def delete_quest(quest_id: int, db: Session = Depends(get_db)):
 def get_user_stats(db: Session = Depends(get_db)):
     user = ensure_user(db)
     db.commit()
-    return schemas.UserStats(total_xp=user.total_xp, level=user.level, streak=0)
+    level, level_floor_xp, next_level_xp = level_info(user.total_xp)
+    return schemas.UserStats(
+        total_xp=user.total_xp,
+        level=level,
+        level_floor_xp=level_floor_xp,
+        next_level_xp=next_level_xp,
+        streak=0,
+    )
