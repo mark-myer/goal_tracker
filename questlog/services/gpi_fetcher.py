@@ -22,7 +22,7 @@ PERIODS = ("day", "week", "month", "since")
 TIMEOUT_SEC = 15
 PAST_MONTH_TTL_SEC = 6 * 3600
 
-_cache: dict[tuple[str, str], tuple[float, dict[str, float]]] = {}
+_cache: dict[tuple[str, str], tuple[float, dict]] = {}
 _cache_lock = threading.Lock()
 
 
@@ -70,18 +70,38 @@ def today_eastern() -> dt.date:
     return dt.datetime.now(EASTERN).date()
 
 
-def month_by_day(month_start: dt.date, current: bool) -> dict[str, float]:
+def month_payload(month_start: dt.date, current: bool) -> dict:
+    """The API's /hours/month response; completed months are cached."""
     if current:
-        return _get("month", month_start)["by_day"]
+        return _get("month", month_start)
     key = (os.getenv("GPI_API_URL", ""), month_start.isoformat())
     with _cache_lock:
         hit = _cache.get(key)
         if hit and time.monotonic() - hit[0] < PAST_MONTH_TTL_SEC:
             return hit[1]
-    by_day = _get("month", month_start)["by_day"]
+    payload = _get("month", month_start)
     with _cache_lock:
-        _cache[key] = (time.monotonic(), by_day)
-    return by_day
+        _cache[key] = (time.monotonic(), payload)
+    return payload
+
+
+def month_by_day(month_start: dt.date, current: bool) -> dict[str, float]:
+    return month_payload(month_start, current)["by_day"]
+
+
+def punches_between(start: dt.date, end: dt.date) -> list[dict]:
+    """Individual punches whose clock-in day is in [start, end), newest first."""
+    today = today_eastern()
+    punches = []
+    month = start.replace(day=1)
+    while month < end and month <= today:
+        current = (month.year, month.month) == (today.year, today.month)
+        for punch in month_payload(month, current).get("punches", []):
+            day = dt.date.fromisoformat(punch["in"][:10])
+            if start <= day < end:
+                punches.append({**punch, "day": day})
+        month = next_month(month)
+    return sorted(punches, key=lambda p: p["in"], reverse=True)
 
 
 def next_month(d: dt.date) -> dt.date:

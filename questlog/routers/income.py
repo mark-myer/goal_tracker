@@ -7,6 +7,7 @@ from questlog import models as schemas
 from questlog.database import DayOff, IncomeDay, IncomePeriod, IncomeRate, IncomeStream, OdooConnection, get_db
 from questlog.services.holidays import us_federal_holidays_between
 from questlog.services.income import StreamInfo, Workdays, compute_summary, local_today
+from questlog.services.income_records import stream_records
 from questlog.services.income_sync import SYNCED_KINDS, fetch_daily_units, sync_all, sync_stream
 
 router = APIRouter(prefix="/income", tags=["income"])
@@ -206,6 +207,31 @@ def summary(period_id: int | None = None, db: Session = Depends(get_db)):
     result["has_goal"] = period is not None
     result["period"] = {"id": period.id, "name": period.name} if period else None
     return result
+
+
+# ── Drill-down ─────────────────────────────────────────────────
+@router.get("/records")
+def income_records(start: dt.date, end: dt.date, stream_id: int | None = None, db: Session = Depends(get_db)):
+    """The source records (timesheets, punches, commissions…) behind totals for days start..end inclusive."""
+    if end < start or (end - start).days > 400:
+        raise HTTPException(status_code=400, detail="Pick a range of at most 400 days")
+    query = (
+        db.query(IncomeStream)
+        .options(selectinload(IncomeStream.rates), selectinload(IncomeStream.connection))
+        .order_by(IncomeStream.sort_order, IncomeStream.id)
+    )
+    if stream_id is not None:
+        streams = query.filter(IncomeStream.id == stream_id).all()
+        if not streams:
+            raise HTTPException(status_code=404, detail="Income stream not found")
+    else:
+        streams = query.filter(IncomeStream.active.is_(True)).all()
+    stop = end + dt.timedelta(days=1)
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "streams": [stream_records(db, s, start, stop) for s in streams],
+    }
 
 
 # ── Streams ────────────────────────────────────────────────────

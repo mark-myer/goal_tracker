@@ -200,7 +200,15 @@ def debug_query(
     return debug_info
 
 
-def fetch_odoo_daily(
+# Descriptive fields shown when drilling into records, if the model has them.
+DETAIL_FIELD_CANDIDATES = (
+    "name", "project_id", "task_id", "employee_id", "user_id", "partner_id",
+    "product_id", "order_id", "move_id", "invoice_id", "ref", "state",
+)
+MAX_DETAIL_FIELDS = 6
+
+
+def _search_period(
     connection: OdooConnection,
     model: str,
     date_field: str,
@@ -209,15 +217,18 @@ def fetch_odoo_daily(
     start: dt.date,
     end: dt.date,
     tz: ZoneInfo,
-) -> dict[dt.date, float]:
-    """Sum value_field per local day of date_field for records in [start, end).
+    detail_fields: bool = False,
+    limit: int | bool = False,
+) -> tuple[list[dict], dict]:
+    """search_read the stream's records in local days [start, end).
 
-    Works for date and datetime fields; Odoo stores datetimes in UTC, so they're
-    converted to `tz` before bucketing. Uses search_read rather than read_group
-    because read_group's day labels vary by Odoo version and locale.
+    Returns (records, fields_meta); each record gets a "_day" key (local date).
+    Both the sync and the drill-down use this, so they always see the same records.
     """
     uid, api_key, _common, models = _auth(connection)
-    meta = models.execute_kw(connection.db, uid, api_key, model, "fields_get", [[date_field, value_field]], {"attributes": ["type"]})
+    attrs = {"attributes": ["type", "string"]}
+    meta = models.execute_kw(connection.db, uid, api_key, model, "fields_get", [], attrs) if detail_fields else \
+        models.execute_kw(connection.db, uid, api_key, model, "fields_get", [[date_field, value_field]], attrs)
     if date_field not in meta:
         raise ValueError(f"{model} has no field '{date_field}'")
     if value_field not in meta:
@@ -234,19 +245,93 @@ def fetch_odoo_daily(
 
     domain = _replace_me_with_uid(json.loads(domain_json or "[]"), uid)
     domain = list(domain) + [[date_field, ">=", bound(start)], [date_field, "<", bound(end)]]
-    records = models.execute_kw(
-        connection.db, uid, api_key, model, "search_read", [domain], {"fields": [date_field, value_field], "limit": False}
-    )
+    fields = [date_field, value_field]
+    if detail_fields:
+        fields += [f for f in DETAIL_FIELD_CANDIDATES if f in meta and f not in fields][:MAX_DETAIL_FIELDS]
+    options = {"fields": fields, "limit": limit}
+    if detail_fields:
+        options["order"] = f"{date_field} desc, id desc"
+    records = models.execute_kw(connection.db, uid, api_key, model, "search_read", [domain], options)
 
-    totals: dict[dt.date, float] = {}
+    out = []
     for record in records:
-        raw_date, raw_value = record.get(date_field), record.get(value_field)
-        if not raw_date or raw_value in (None, False):
+        raw_date = record.get(date_field)
+        if not raw_date:
             continue
         if date_type == "date":
-            day = dt.date.fromisoformat(raw_date[:10])
+            record["_day"] = dt.date.fromisoformat(raw_date[:10])
         else:
             utc = dt.datetime.strptime(raw_date[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=dt.timezone.utc)
-            day = utc.astimezone(tz).date()
-        totals[day] = totals.get(day, 0.0) + float(raw_value)
+            record["_day"] = utc.astimezone(tz).date()
+        out.append(record)
+    return out, meta
+
+
+def fetch_odoo_daily(
+    connection: OdooConnection,
+    model: str,
+    date_field: str,
+    value_field: str,
+    domain_json: str,
+    start: dt.date,
+    end: dt.date,
+    tz: ZoneInfo,
+) -> dict[dt.date, float]:
+    """Sum value_field per local day of date_field for records in [start, end).
+
+    Works for date and datetime fields; Odoo stores datetimes in UTC, so they're
+    converted to `tz` before bucketing. Uses search_read rather than read_group
+    because read_group's day labels vary by Odoo version and locale.
+    """
+    records, _meta = _search_period(connection, model, date_field, value_field, domain_json, start, end, tz)
+    totals: dict[dt.date, float] = {}
+    for record in records:
+        raw_value = record.get(value_field)
+        if raw_value in (None, False):
+            continue
+        totals[record["_day"]] = totals.get(record["_day"], 0.0) + float(raw_value)
     return totals
+
+
+def _display(value):
+    if isinstance(value, list) and len(value) == 2:  # many2one: [id, "Display name"]
+        return value[1]
+    if value is False or value is None:
+        return ""
+    return value
+
+
+def fetch_odoo_records(
+    connection: OdooConnection,
+    model: str,
+    date_field: str,
+    value_field: str,
+    domain_json: str,
+    start: dt.date,
+    end: dt.date,
+    tz: ZoneInfo,
+    limit: int = 2000,
+) -> dict:
+    """The individual records behind a stream's totals, with descriptive fields and links."""
+    records, meta = _search_period(
+        connection, model, date_field, value_field, domain_json, start, end, tz, detail_fields=True, limit=limit + 1
+    )
+    truncated = len(records) > limit
+    records = records[:limit]
+    detail_fields = [f for f in DETAIL_FIELD_CANDIDATES if f in meta and f not in (date_field, value_field)][:MAX_DETAIL_FIELDS]
+    base = connection.url.rstrip("/")
+    return {
+        "columns": [{"key": f, "label": meta[f].get("string") or f} for f in detail_fields],
+        "value_label": meta[value_field].get("string") or value_field,
+        "truncated": truncated,
+        "records": [
+            {
+                "id": r.get("id"),
+                "day": r["_day"],
+                "units": float(r.get(value_field) or 0.0),
+                "details": {f: _display(r.get(f)) for f in detail_fields},
+                "url": f"{base}/web#id={r.get('id')}&model={model}&view_type=form" if r.get("id") else None,
+            }
+            for r in records
+        ],
+    }
