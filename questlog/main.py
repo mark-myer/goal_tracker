@@ -8,6 +8,7 @@ load_dotenv(override=False)
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from questlog import auth
 from questlog.database import init_db
 from questlog.routers import events, metrics, odoo, quests
 from questlog.services.poller import start_scheduler, stop_scheduler
@@ -16,6 +17,7 @@ from questlog.services.poller import start_scheduler, stop_scheduler
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    auth.ensure_secrets()
     events.set_event_loop(asyncio.get_running_loop())
     start_scheduler()
     yield
@@ -23,6 +25,11 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="QuestLog", lifespan=lifespan)
+app.add_middleware(auth.AuthMiddleware)
+
+app.add_api_route("/login", auth.login_form, methods=["GET"], include_in_schema=False)
+app.add_api_route("/login", auth.login_submit, methods=["POST"], include_in_schema=False)
+app.add_api_route("/logout", auth.logout, methods=["GET", "POST"], include_in_schema=False)
 
 app.include_router(quests.router)
 app.include_router(metrics.router)

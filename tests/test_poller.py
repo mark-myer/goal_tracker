@@ -4,7 +4,9 @@ from questlog.database import Base, engine
 from questlog.main import app
 from questlog.services import poller
 
-client = TestClient(app)
+from conftest import login
+
+client = login(TestClient(app))
 
 
 def setup_function(test_function):

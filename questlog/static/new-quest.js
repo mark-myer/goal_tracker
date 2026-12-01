@@ -141,7 +141,9 @@ function metricBlockHtml(idx) {
           <code style="background:rgba(255,255,255,0.06);padding:0.1rem 0.4rem;border-radius:4px">
             POST /webhook/metric/{id}
           </code>
-          with body <code style="background:rgba(255,255,255,0.06);padding:0.1rem 0.4rem;border-radius:4px">{"value": 42}</code>.
+          with body <code style="background:rgba(255,255,255,0.06);padding:0.1rem 0.4rem;border-radius:4px">{"value": 42}</code>
+          and header <code style="background:rgba(255,255,255,0.06);padding:0.1rem 0.4rem;border-radius:4px">Authorization: Bearer &lt;QUESTLOG_WEBHOOK_TOKEN&gt;</code>
+          (the token is in the server's <code>.env</code>).
         </p>
       </div>
     </div>

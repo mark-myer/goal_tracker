@@ -953,3 +953,27 @@ hr {
 }
 
 .mobile-nav { display: none; }
+
+/* ─── Login ─── */
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.login-card {
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.75rem;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+}
+.login-card .sidebar-brand { margin-bottom: 0.75rem; }
+.login-card label { font-size: 0.85rem; color: var(--muted); }
+.login-card .btn { justify-content: center; margin-top: 0.4rem; }
+.login-error { margin: 0; font-size: 0.85rem; color: #ff6b6b; }

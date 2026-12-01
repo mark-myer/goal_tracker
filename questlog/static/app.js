@@ -5,6 +5,10 @@ const api = {
       headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
       ...options,
     });
+    if (res.status === 401) {
+      window.location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+      throw new Error('Session expired');
+    }
     if (!res.ok) {
       let msg = `Request failed (${res.status})`;
       try { msg = (await res.json()).detail || msg; } catch (_) { /* ignore */ }

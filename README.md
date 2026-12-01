@@ -37,6 +37,16 @@ print(Fernet.generate_key().decode())
 PY
 ```
 
+- `QUESTLOG_PASSWORD` — password for the web UI and API.
+- `QUESTLOG_WEBHOOK_TOKEN` — bearer token webhooks must send (see below).
+- `QUESTLOG_SESSION_SECRET` — signs login cookies.
+
+If any of these three are unset, QuestLog generates a random value on first start
+and saves it to `.env` in the working directory (check that file for your initial
+password). Under systemd the service user must be able to write `.env`, or set the
+values explicitly with `Environment=` lines. Changing `QUESTLOG_PASSWORD` signs out
+every existing session.
+
 Then export variables:
 
 ```bash
@@ -51,11 +61,26 @@ export DATABASE_URL='sqlite:///./questlog.db'
 uvicorn questlog.main:app --host 0.0.0.0 --port 8000
 ```
 
-Open:
+Open `http://localhost:8000/` and sign in with `QUESTLOG_PASSWORD`. Everything except
+`/login`, `/health`, the favicon and the stylesheet requires a session; unauthenticated
+API calls get `401`, page loads redirect to `/login`.
 
 - App/API root: `http://localhost:8000/`
 - OpenAPI docs: `http://localhost:8000/docs`
 - SSE stream: `http://localhost:8000/events`
+
+### Pushing values via webhook
+
+Webhook metrics accept a bearer token instead of a session cookie:
+
+```bash
+curl -X POST https://your-domain.example/webhook/metric/42 \
+  -H "Authorization: Bearer $QUESTLOG_WEBHOOK_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"value": 123}'
+```
+
+The token only unlocks `/webhook/...`; it cannot read or change anything else.
 
 ## 4) Run tests
 
@@ -82,6 +107,9 @@ Group=www-data
 WorkingDirectory=/opt/goal_tracker
 Environment="ENCRYPTION_KEY=PASTE_YOUR_FERNET_KEY_HERE"
 Environment="DATABASE_URL=sqlite:////opt/goal_tracker/questlog.db"
+Environment="QUESTLOG_PASSWORD=CHOOSE_A_STRONG_PASSWORD"
+Environment="QUESTLOG_WEBHOOK_TOKEN=PASTE_A_RANDOM_TOKEN"
+Environment="QUESTLOG_SESSION_SECRET=PASTE_ANOTHER_RANDOM_VALUE"
 ExecStart=/opt/goal_tracker/.venv/bin/uvicorn questlog.main:app --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=3
@@ -131,6 +159,11 @@ sudo ln -s /etc/nginx/sites-available/questlog /etc/nginx/sites-enabled/questlog
 sudo nginx -t
 sudo systemctl reload nginx
 ```
+
+Login cookies are marked `Secure` when the request arrives over HTTPS (directly or via
+`X-Forwarded-Proto: https`, which Cloudflare and the Nginx config above send). Failed
+logins are rate-limited per client IP (10 per 15 minutes, using `CF-Connecting-IP`
+when present), so make sure the origin is only reachable through your proxy.
 
 For HTTPS, add TLS via Let's Encrypt (`certbot`) or your standard ingress setup.
 
