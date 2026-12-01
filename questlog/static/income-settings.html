@@ -37,7 +37,7 @@
         <div class="page-header">
           <div>
             <h1>Income Setup</h1>
-            <p>Your yearly target and where the money comes from.</p>
+            <p>Your income goal, days off, and where the money comes from.</p>
           </div>
           <div class="header-actions">
             <a href="/" class="btn secondary">← Income</a>
@@ -45,21 +45,62 @@
         </div>
 
         <section class="panel" style="margin-bottom:1.25rem">
-          <h2 class="inc-section-title">Yearly target</h2>
-          <form id="goalForm" class="form-grid">
-            <div class="field">
-              <label for="goalYear">Year</label>
-              <input id="goalYear" type="number" min="2000" max="2100" required />
+          <h2 class="inc-section-title">Income goal</h2>
+          <div id="periodList"></div>
+          <form id="periodForm" class="form-grid" style="margin-top:0.5rem">
+            <div style="grid-column:1/-1;display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center">
+              <span class="inc-note" style="margin:0">Quick fill:</span>
+              <button type="button" class="btn sm ghost" id="fill12">12 months from today</button>
+              <button type="button" class="btn sm ghost" id="fillYear">This calendar year</button>
             </div>
             <div class="field">
-              <label for="goalTarget">Target ($)</label>
-              <input id="goalTarget" type="number" min="1" step="any" required placeholder="100000" />
+              <label for="periodStart">Starts</label>
+              <input id="periodStart" type="date" required />
+            </div>
+            <div class="field">
+              <label for="periodEnd">Ends (inclusive)</label>
+              <input id="periodEnd" type="date" required />
+            </div>
+            <div class="field">
+              <label for="periodTarget">Target ($)</label>
+              <input id="periodTarget" type="number" min="1" step="any" required placeholder="100000" />
+            </div>
+            <div class="field">
+              <label for="periodName">Name <span style="color:var(--muted);font-weight:400">(optional)</span></label>
+              <input id="periodName" maxlength="80" placeholder="e.g. Year one" />
+            </div>
+            <div class="form-actions" style="grid-column:1/-1">
+              <button type="submit" class="btn amber" id="periodSubmit">Save goal</button>
+              <button type="button" class="btn ghost" id="periodCancel" hidden>Cancel edit</button>
+              <span class="inc-note" id="periodHint" style="margin:0"></span>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel" style="margin-bottom:1.25rem">
+          <div class="inc-card-head">
+            <h2 class="inc-section-title" style="margin:0">Holidays &amp; days off</h2>
+            <button type="button" class="btn sm secondary" id="addFederal">+ US federal holidays</button>
+          </div>
+          <p class="inc-note" style="margin:0 0 0.75rem">Days off have no target; their share is spread over your other workdays, so a holiday never puts you behind. Showing days off inside <span id="daysOffRange">your goal</span>.</p>
+          <form id="dayOffForm" class="form-grid">
+            <div class="field">
+              <label for="dayOffFrom">Date</label>
+              <input id="dayOffFrom" type="date" required />
+            </div>
+            <div class="field">
+              <label for="dayOffTo">Through <span style="color:var(--muted);font-weight:400">(optional, for vacations)</span></label>
+              <input id="dayOffTo" type="date" />
+            </div>
+            <div class="field">
+              <label for="dayOffLabel">Label</label>
+              <input id="dayOffLabel" maxlength="80" placeholder="Vacation" />
             </div>
             <div class="field" style="align-self:end">
-              <button type="submit" class="btn amber">Save target</button>
+              <button type="submit" class="btn secondary">Add day off</button>
             </div>
-            <p class="inc-note" id="goalHint" style="grid-column:1/-1;margin:0"></p>
           </form>
+          <div id="daysOffList" style="margin-top:0.75rem"></div>
         </section>
 
         <section class="panel" style="margin-bottom:1.25rem">

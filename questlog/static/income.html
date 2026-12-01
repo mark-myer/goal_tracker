@@ -40,7 +40,7 @@
             <p id="incSubtitle">Loading…</p>
           </div>
           <div class="header-actions">
-            <select id="yearSelect" class="year-select" aria-label="Year"></select>
+            <select id="periodSelect" class="year-select" aria-label="Goal period" hidden></select>
             <button id="syncBtn" class="btn secondary">↻ Sync now</button>
           </div>
         </div>
@@ -52,7 +52,7 @@
           <section class="panel inc-hero" aria-labelledby="heroLabel">
             <div class="inc-hero-top">
               <div>
-                <div class="inc-label" id="heroLabel">Earned this year</div>
+                <div class="inc-label" id="heroLabel">Earned so far</div>
                 <div class="inc-hero-value" id="heroValue">—</div>
                 <div class="inc-hero-sub" id="heroSub">—</div>
               </div>
@@ -63,7 +63,7 @@
               <div class="inc-meter-pace" id="yearMeterPace"><span>Pace</span></div>
             </div>
             <div class="inc-hero-stats">
-              <div><div class="inc-label">Projected year-end</div><div class="inc-stat" id="statProjected">—</div><div class="inc-note" id="statProjectedNote"></div></div>
+              <div><div class="inc-label" id="statProjectedLabel">Projected by the end</div><div class="inc-stat" id="statProjected">—</div><div class="inc-note" id="statProjectedNote"></div></div>
               <div><div class="inc-label">Needed per workday from here</div><div class="inc-stat" id="statRequired">—</div><div class="inc-note" id="statRequiredNote"></div></div>
               <div><div class="inc-label">Workdays left</div><div class="inc-stat" id="statWorkdays">—</div><div class="inc-note" id="statWorkdaysNote"></div></div>
             </div>
@@ -88,7 +88,7 @@
           <!-- Cumulative vs pace -->
           <section class="panel inc-chart-card">
             <div class="inc-card-head">
-              <h2>Year to date vs pace</h2>
+              <h2>Progress vs pace</h2>
               <div class="inc-legend">
                 <span class="inc-key"><span class="inc-key-line" style="background:var(--series-1)"></span>Earned</span>
                 <span class="inc-key"><span class="inc-key-line" style="background:var(--pace-ink)"></span>Pace to target</span>

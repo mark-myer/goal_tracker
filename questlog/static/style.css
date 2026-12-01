@@ -979,6 +979,9 @@ hr {
 .login-card .btn { justify-content: center; margin-top: 0.4rem; }
 .login-error { margin: 0; font-size: 0.85rem; color: #ff6b6b; }
 
+/* The hidden attribute always wins over component display rules (.btn, select, …). */
+[hidden] { display: none !important; }
+
 /* ─── Income ─────────────────────────────────────────────────── */
 /* Chart tokens. Series colors are the validated dark-surface categorical
    steps (fixed order); status colors only ever mean ahead/behind and always
@@ -1104,5 +1107,6 @@ hr {
 @media (max-width: 760px) {
   .inc-hero-stats, .inc-tiles { grid-template-columns: 1fr; }
   .inc-hero { padding: 1.1rem; }
+  .inc-pace-pill { flex-wrap: wrap; border-radius: 12px; row-gap: 0.15rem; }
   .stream-card-actions { margin-left: 0; width: 100%; }
 }

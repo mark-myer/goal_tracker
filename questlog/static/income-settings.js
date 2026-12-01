@@ -32,44 +32,158 @@ function node(tag, props = {}, ...children) {
   return n;
 }
 
-// ── Goal ──────────────────────────────────────────────────────
-function workdaysInYear(year) {
-  let n = 0;
-  for (let d = new Date(year, 0, 1); d.getFullYear() === year; d.setDate(d.getDate() + 1)) if (d.getDay() % 6) n++;
-  return n;
-}
-function goalHint(target) {
-  const wd = workdaysInYear(+document.getElementById('goalYear').value || thisYear());
-  const perDay = target / wd;
-  document.getElementById('goalHint').textContent = target
-    ? `≈ ${money(Math.round(perDay))} per workday and ${money(Math.round(perDay * 5))} per full week, over ${wd} Mon–Fri days`
-    : 'Targets are spread evenly over Monday–Friday workdays.';
-}
-async function loadGoal() {
-  const yearInput = document.getElementById('goalYear');
-  const targetInput = document.getElementById('goalTarget');
-  yearInput.value = yearInput.value || thisYear();
-  const goals = await api.incomeGoals();
-  const sync = () => {
-    const g = goals.find(x => x.year === +yearInput.value);
-    targetInput.value = g ? g.target : '';
-    const t = +targetInput.value;
-    goalHint(t);
-  };
-  yearInput.oninput = sync;
-  targetInput.oninput = () => {
-    const t = +targetInput.value;
-    goalHint(t);
-  };
-  sync();
+// ── Goal periods ──────────────────────────────────────────────
+let periods = [];
+let editingPeriod = null;
+const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fmtDay = (iso, opts = { month: 'short', day: 'numeric', year: 'numeric' }) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, opts);
+};
+
+function currentPeriod() {
+  const today = todayIso();
+  return periods.find(p => p.start_date <= today && today <= p.end_date) || periods[0] || null;
 }
 
-async function saveGoal(e) {
+async function loadPeriods() {
+  periods = await api.incomePeriods();
+  const list = document.getElementById('periodList');
+  list.replaceChildren(...periods.map(p => node('div', { class: 'stream-card' },
+    node('div', { class: 'stream-card-top' },
+      node('span', { class: 'stream-card-name' }, p.name),
+      node('span', { class: 'inc-note', style: 'margin:0' }, `${fmtDay(p.start_date)} – ${fmtDay(p.end_date)}`),
+      node('div', { class: 'stream-card-actions' },
+        node('button', { class: 'btn sm secondary', type: 'button', onclick: () => editPeriod(p) }, '✏️ Edit'),
+        node('button', { class: 'btn sm danger', type: 'button', onclick: () => deletePeriod(p) }, '🗑'))),
+    node('div', { class: 'stream-card-meta' },
+      `${money(p.target)} target · ${money(Math.round(p.per_workday))} per workday · ${money(Math.round(p.per_workday * 5))} per full week · ${p.workdays} workdays${p.days_off ? ` (${p.days_off} day${p.days_off === 1 ? '' : 's'} off)` : ''}`))));
+  if (!periods.length) list.append(node('p', { class: 'inc-note' }, 'No goal yet. Use “12 months from today” to start counting now.'));
+  if (!editingPeriod && !periods.length) fillTwelveMonths();
+  await loadDaysOff();
+}
+
+function fillTwelveMonths() {
+  const t = new Date();
+  document.getElementById('periodStart').value = isoDate(t);
+  document.getElementById('periodEnd').value = isoDate(new Date(t.getFullYear() + 1, t.getMonth(), t.getDate() - 1));
+  periodHint();
+}
+function fillCalendarYear() {
+  const y = thisYear();
+  document.getElementById('periodStart').value = `${y}-01-01`;
+  document.getElementById('periodEnd').value = `${y}-12-31`;
+  periodHint();
+}
+function periodHint() {
+  const start = document.getElementById('periodStart').value, end = document.getElementById('periodEnd').value;
+  const target = +document.getElementById('periodTarget').value;
+  const hint = document.getElementById('periodHint');
+  if (!start || !end || end < start) { hint.textContent = ''; return; }
+  const [ys, ms, ds] = start.split('-').map(Number), [ye, me, de] = end.split('-').map(Number);
+  let wd = 0;
+  for (let d = new Date(ys, ms - 1, ds); d <= new Date(ye, me - 1, de); d.setDate(d.getDate() + 1)) if (d.getDay() % 6) wd++;
+  hint.textContent = target
+    ? `≈ ${money(Math.round(target / wd))} per workday over ${wd} Mon–Fri days, before holidays`
+    : `${wd} Mon–Fri days, before holidays`;
+}
+
+function editPeriod(p) {
+  editingPeriod = p;
+  document.getElementById('periodStart').value = p.start_date;
+  document.getElementById('periodEnd').value = p.end_date;
+  document.getElementById('periodTarget').value = p.target;
+  document.getElementById('periodName').value = p.name;
+  document.getElementById('periodSubmit').textContent = 'Save changes';
+  document.getElementById('periodCancel').hidden = false;
+  periodHint();
+  document.getElementById('periodTarget').focus();
+}
+function resetPeriodForm() {
+  editingPeriod = null;
+  document.getElementById('periodForm').reset();
+  document.getElementById('periodSubmit').textContent = 'Save goal';
+  document.getElementById('periodCancel').hidden = true;
+  document.getElementById('periodHint').textContent = '';
+}
+
+async function savePeriod(e) {
   e.preventDefault();
+  const body = {
+    name: document.getElementById('periodName').value.trim(),
+    start_date: document.getElementById('periodStart').value,
+    end_date: document.getElementById('periodEnd').value,
+    target: +document.getElementById('periodTarget').value,
+  };
   try {
-    await api.setIncomeGoal(+document.getElementById('goalYear').value, +document.getElementById('goalTarget').value);
-    showToast('Target saved.', 'success');
-    await loadGoal();
+    const saved = editingPeriod ? await api.updateIncomePeriod(editingPeriod.id, body) : await api.createIncomePeriod(body);
+    resetPeriodForm();
+    await loadPeriods();
+    showToast(`Goal saved: ${saved.name}.`, 'success');
+    // Offer holidays for a new goal that has none yet.
+    if (!saved.days_off && confirm(`Add US federal holidays between ${fmtDay(saved.start_date)} and ${fmtDay(saved.end_date)} as days off?`)) {
+      await addFederal();
+    }
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function deletePeriod(p) {
+  if (!confirm(`Delete the goal "${p.name}"? Your income history and days off are kept.`)) return;
+  try { await api.deleteIncomePeriod(p.id); await loadPeriods(); showToast('Goal deleted.', 'success'); }
+  catch (err) { showToast(err.message, 'error'); }
+}
+
+// ── Days off ──────────────────────────────────────────────────
+function daysOffRange() {
+  const p = currentPeriod();
+  if (p) return { start: p.start_date, end: p.end_date, name: p.name };
+  const y = thisYear();
+  return { start: `${y}-01-01`, end: `${y}-12-31`, name: String(y) };
+}
+
+async function loadDaysOff() {
+  const range = daysOffRange();
+  document.getElementById('daysOffRange').textContent = `${range.name} (${fmtDay(range.start)} – ${fmtDay(range.end)})`;
+  const list = document.getElementById('daysOffList');
+  let days = [];
+  try { days = await api.daysOff(range.start, range.end); } catch (err) { showToast(err.message, 'error'); }
+  if (!days.length) { list.replaceChildren(node('p', { class: 'inc-note' }, 'No days off yet.')); return; }
+  const today = todayIso();
+  list.replaceChildren(node('div', { class: 'inc-table-scroll' }, node('table', { class: 'inc-table' },
+    node('thead', {}, node('tr', {}, node('th', {}, 'Date'), node('th', {}, 'Day off'), node('th', {}))),
+    node('tbody', {}, ...days.map(d => node('tr', { style: d.day < today ? 'opacity:0.55' : '' },
+      node('td', {}, fmtDay(d.day, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })),
+      node('td', {}, d.label),
+      node('td', { class: 'num' }, node('button', { class: 'btn sm ghost', type: 'button', title: 'Remove (work this day)',
+        onclick: async () => { try { await api.deleteDayOff(d.day); await loadPeriods(); } catch (err) { showToast(err.message, 'error'); } } }, '✕'))))))));
+}
+
+async function addFederal() {
+  const range = daysOffRange();
+  try {
+    const added = await api.addUsFederalHolidays(range.start, range.end);
+    showToast(added.length ? `Added ${added.length} holidays.` : 'Those holidays are already in your list.', 'success');
+    await loadPeriods();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function saveDayOff(e) {
+  e.preventDefault();
+  const from = document.getElementById('dayOffFrom').value;
+  const to = document.getElementById('dayOffTo').value || from;
+  const label = document.getElementById('dayOffLabel').value.trim() || 'Day off';
+  if (to < from) return showToast('"Through" must be on or after the date.', 'error');
+  const [y, m, d] = from.split('-').map(Number);
+  const days = [];
+  for (let day = new Date(y, m - 1, d); isoDate(day) <= to; day.setDate(day.getDate() + 1)) {
+    if (day.getDay() % 6) days.push(isoDate(day));  // weekends already have no target
+  }
+  if (!days.length) return showToast('Weekends already have no target.', 'error');
+  try {
+    for (const day of days) await api.setDayOff(day, label);
+    document.getElementById('dayOffForm').reset();
+    showToast(`Added ${days.length} day${days.length === 1 ? '' : 's'} off.`, 'success');
+    await loadPeriods();
   } catch (err) { showToast(err.message, 'error'); }
 }
 
@@ -338,8 +452,14 @@ async function loadSidebar() {
 
 async function init() {
   try { connections = await api.listOdooConnections(); } catch (_) { connections = []; }
-  await Promise.all([loadGoal(), loadStreams(), loadSidebar()]);
-  document.getElementById('goalForm').addEventListener('submit', saveGoal);
+  await Promise.all([loadPeriods(), loadStreams(), loadSidebar()]);
+  document.getElementById('periodForm').addEventListener('submit', savePeriod);
+  document.getElementById('periodCancel').addEventListener('click', resetPeriodForm);
+  document.getElementById('fill12').addEventListener('click', fillTwelveMonths);
+  document.getElementById('fillYear').addEventListener('click', fillCalendarYear);
+  ['periodStart', 'periodEnd', 'periodTarget'].forEach(id => document.getElementById(id).addEventListener('input', periodHint));
+  document.getElementById('addFederal').addEventListener('click', addFederal);
+  document.getElementById('dayOffForm').addEventListener('submit', saveDayOff);
   document.getElementById('manualForm').addEventListener('submit', saveManual);
   document.getElementById('addStreamBtn').addEventListener('click', () => openEditor(null));
 }
