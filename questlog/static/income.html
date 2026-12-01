@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QuestLog — Income</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-icon">⚔️</span>
+          <span class="brand-name">QuestLog</span>
+        </div>
+        <div class="adventurer-card">
+          <div class="adv-avatar">🧙</div>
+          <div class="adv-name">Adventurer</div>
+          <div class="adv-level">Level <span id="sideLevel">—</span></div>
+          <div class="xp-track"><div class="xp-fill" id="sideXpBar" style="width:0%"></div></div>
+          <div class="adv-xp"><span id="sideXp">—</span> XP</div>
+          <div class="adv-streak">🔥 <span id="sideStreak">0</span> week streak</div>
+        </div>
+        <nav class="sidebar-nav">
+          <a href="/" class="nav-link active">💰 Income</a>
+          <a href="/board" class="nav-link">🗺️ Quest Board</a>
+          <a href="/new-quest" class="nav-link">➕ New Quest</a>
+          <a href="/income-settings" class="nav-link">⚙️ Income Setup</a>
+          <a href="/odoo-settings" class="nav-link">🔗 Odoo Settings</a>
+          <a href="/logout" class="nav-link">🚪 Sign out</a>
+        </nav>
+      </aside>
+
+      <!-- Main content -->
+      <main class="main-content income-page">
+        <div class="page-header">
+          <div>
+            <h1>Income <span id="incYear">—</span></h1>
+            <p id="incSubtitle">Loading…</p>
+          </div>
+          <div class="header-actions">
+            <select id="yearSelect" class="year-select" aria-label="Year"></select>
+            <button id="syncBtn" class="btn secondary">↻ Sync now</button>
+          </div>
+        </div>
+
+        <div id="incSetup" class="panel inc-setup" hidden></div>
+
+        <div id="incBody" hidden>
+          <!-- Hero: the year -->
+          <section class="panel inc-hero" aria-labelledby="heroLabel">
+            <div class="inc-hero-top">
+              <div>
+                <div class="inc-label" id="heroLabel">Earned this year</div>
+                <div class="inc-hero-value" id="heroValue">—</div>
+                <div class="inc-hero-sub" id="heroSub">—</div>
+              </div>
+              <div class="inc-pace-pill" id="pacePill" role="status"></div>
+            </div>
+            <div class="inc-meter" id="yearMeter" role="img">
+              <div class="inc-meter-fill" id="yearMeterFill"></div>
+              <div class="inc-meter-pace" id="yearMeterPace"><span>Pace</span></div>
+            </div>
+            <div class="inc-hero-stats">
+              <div><div class="inc-label">Projected year-end</div><div class="inc-stat" id="statProjected">—</div><div class="inc-note" id="statProjectedNote"></div></div>
+              <div><div class="inc-label">Needed per workday from here</div><div class="inc-stat" id="statRequired">—</div><div class="inc-note" id="statRequiredNote"></div></div>
+              <div><div class="inc-label">Workdays left</div><div class="inc-stat" id="statWorkdays">—</div><div class="inc-note" id="statWorkdaysNote"></div></div>
+            </div>
+          </section>
+
+          <!-- Today / week / month -->
+          <section class="inc-tiles">
+            <div class="panel inc-tile" id="tileToday"></div>
+            <div class="panel inc-tile" id="tileWeek"></div>
+            <div class="panel inc-tile" id="tileMonth"></div>
+          </section>
+
+          <!-- This week by day -->
+          <section class="panel inc-chart-card">
+            <div class="inc-card-head">
+              <h2>This week</h2>
+              <div class="inc-legend" data-legend></div>
+            </div>
+            <div class="inc-chart" id="weekChart"></div>
+          </section>
+
+          <!-- Cumulative vs pace -->
+          <section class="panel inc-chart-card">
+            <div class="inc-card-head">
+              <h2>Year to date vs pace</h2>
+              <div class="inc-legend">
+                <span class="inc-key"><span class="inc-key-line" style="background:var(--series-1)"></span>Earned</span>
+                <span class="inc-key"><span class="inc-key-line" style="background:var(--pace-ink)"></span>Pace to target</span>
+              </div>
+            </div>
+            <div class="inc-chart" id="cumChart"></div>
+          </section>
+
+          <!-- Weekly -->
+          <section class="panel inc-chart-card">
+            <div class="inc-card-head">
+              <h2>Every week</h2>
+              <div class="inc-legend" data-legend data-legend-target></div>
+            </div>
+            <div class="inc-chart" id="weeksChart"></div>
+            <details class="inc-table-wrap">
+              <summary>Table</summary>
+              <div id="weeksTable"></div>
+            </details>
+          </section>
+
+          <!-- Calendar -->
+          <section class="panel inc-chart-card">
+            <div class="inc-card-head">
+              <h2>Every day</h2>
+              <div class="inc-heat-scale" id="heatScale"></div>
+            </div>
+            <div class="inc-chart inc-heat-wrap" id="heatChart"></div>
+            <details class="inc-table-wrap">
+              <summary>Table</summary>
+              <div id="monthsTable"></div>
+            </details>
+          </section>
+
+          <!-- Streams -->
+          <section class="panel inc-chart-card">
+            <div class="inc-card-head">
+              <h2>By income stream</h2>
+              <a href="/income-settings" class="btn sm ghost">Manage</a>
+            </div>
+            <div id="streamShare"></div>
+            <div id="streamTable"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <!-- Mobile bottom nav -->
+    <nav class="mobile-nav">
+      <a href="/" class="active"><span class="nav-icon">💰</span>Income</a>
+      <a href="/board"><span class="nav-icon">🗺️</span>Board</a>
+      <a href="/new-quest"><span class="nav-icon">➕</span>New</a>
+      <a href="/income-settings"><span class="nav-icon">⚙️</span>Setup</a>
+      <a href="/logout"><span class="nav-icon">🚪</span>Sign out</a>
+    </nav>
+
+    <script src="/static/app.js"></script>
+    <script src="/static/income.js"></script>
+  </body>
+</html>

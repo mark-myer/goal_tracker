@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QuestLog — Income Setup</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-icon">⚔️</span>
+          <span class="brand-name">QuestLog</span>
+        </div>
+        <div class="adventurer-card">
+          <div class="adv-avatar">🧙</div>
+          <div class="adv-name">Adventurer</div>
+          <div class="adv-level">Level <span id="sideLevel">—</span></div>
+          <div class="xp-track"><div class="xp-fill" id="sideXpBar" style="width:0%"></div></div>
+          <div class="adv-xp"><span id="sideXp">—</span> XP</div>
+          <div class="adv-streak">🔥 <span id="sideStreak">0</span> week streak</div>
+        </div>
+        <nav class="sidebar-nav">
+          <a href="/" class="nav-link">💰 Income</a>
+          <a href="/board" class="nav-link">🗺️ Quest Board</a>
+          <a href="/new-quest" class="nav-link">➕ New Quest</a>
+          <a href="/income-settings" class="nav-link active">⚙️ Income Setup</a>
+          <a href="/odoo-settings" class="nav-link">🔗 Odoo Settings</a>
+          <a href="/logout" class="nav-link">🚪 Sign out</a>
+        </nav>
+      </aside>
+
+      <!-- Main content -->
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <h1>Income Setup</h1>
+            <p>Your yearly target and where the money comes from.</p>
+          </div>
+          <div class="header-actions">
+            <a href="/" class="btn secondary">← Income</a>
+          </div>
+        </div>
+
+        <section class="panel" style="margin-bottom:1.25rem">
+          <h2 class="inc-section-title">Yearly target</h2>
+          <form id="goalForm" class="form-grid">
+            <div class="field">
+              <label for="goalYear">Year</label>
+              <input id="goalYear" type="number" min="2000" max="2100" required />
+            </div>
+            <div class="field">
+              <label for="goalTarget">Target ($)</label>
+              <input id="goalTarget" type="number" min="1" step="any" required placeholder="100000" />
+            </div>
+            <div class="field" style="align-self:end">
+              <button type="submit" class="btn amber">Save target</button>
+            </div>
+            <p class="inc-note" id="goalHint" style="grid-column:1/-1;margin:0"></p>
+          </form>
+        </section>
+
+        <section class="panel" style="margin-bottom:1.25rem">
+          <div class="inc-card-head">
+            <h2 class="inc-section-title">Income streams</h2>
+            <button id="addStreamBtn" class="btn sm amber">+ Add stream</button>
+          </div>
+          <div id="streamList"></div>
+        </section>
+
+        <section class="panel" id="manualPanel" hidden>
+          <h2 class="inc-section-title">Log manual income</h2>
+          <form id="manualForm" class="form-grid">
+            <div class="field">
+              <label for="manualStream">Stream</label>
+              <select id="manualStream" required></select>
+            </div>
+            <div class="field">
+              <label for="manualDay">Date</label>
+              <input id="manualDay" type="date" required />
+            </div>
+            <div class="field">
+              <label for="manualUnits" id="manualUnitsLabel">Amount</label>
+              <input id="manualUnits" type="number" step="any" required />
+            </div>
+            <div class="field" style="align-self:end">
+              <button type="submit" class="btn secondary">Save</button>
+            </div>
+            <p class="inc-note" style="grid-column:1/-1;margin:0">Saving a date again replaces its value; 0 clears it.</p>
+          </form>
+        </section>
+      </main>
+    </div>
+
+    <!-- Mobile bottom nav -->
+    <nav class="mobile-nav">
+      <a href="/"><span class="nav-icon">💰</span>Income</a>
+      <a href="/board"><span class="nav-icon">🗺️</span>Board</a>
+      <a href="/new-quest"><span class="nav-icon">➕</span>New</a>
+      <a href="/income-settings" class="active"><span class="nav-icon">⚙️</span>Setup</a>
+      <a href="/logout"><span class="nav-icon">🚪</span>Sign out</a>
+    </nav>
+
+    <script src="/static/app.js"></script>
+    <script src="/static/income-settings.js"></script>
+  </body>
+</html>

@@ -416,7 +416,7 @@ async function handleSubmit(e) {
 
   try {
     await api.createQuest(payload);
-    window.location.href = '/';
+    window.location.href = '/board';
   } catch (err) {
     showToast(`Failed to create quest: ${err.message}`, 'error');
     btn.disabled = false;

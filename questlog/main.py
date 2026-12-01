@@ -43,8 +43,18 @@ app.mount("/static", StaticFiles(directory="questlog/static"), name="static")
 
 
 @app.get("/")
-def index():
+def income_page():
+    return page("income.html")
+
+
+@app.get("/board")
+def quest_board_page():
     return page("index.html")
+
+
+@app.get("/income-settings")
+def income_settings_page():
+    return page("income-settings.html")
 
 
 @app.get("/new-quest")

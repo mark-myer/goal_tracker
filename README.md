@@ -42,6 +42,8 @@ PY
   the Odoo API key to interception.
 - `GPI_API_URL` / `GPI_API_TOKEN` (optional) — base URL and bearer token of the
   [GPI Hours API](../gpi-hours-api), which enables the **Grace Press hours** metric source.
+- `INCOME_SYNC_SEC` (optional, default `900`) — how often income streams re-sync.
+- `QUESTLOG_TZ` (optional, default `America/New_York`) — time zone for income days and weeks.
 - `QUESTLOG_PASSWORD` — password for the web UI and API.
 - `QUESTLOG_WEBHOOK_TOKEN` — bearer token webhooks must send (see below).
 - `QUESTLOG_SESSION_SECRET` — signs login cookies.
@@ -73,6 +75,34 @@ API calls get `401`, page loads redirect to `/login`.
 - App/API root: `http://localhost:8000/`
 - OpenAPI docs: `http://localhost:8000/docs`
 - SSE stream: `http://localhost:8000/events`
+
+### Income goal dashboard
+
+The home page (`/`) tracks a yearly income target across every income source. The quest
+board moved to `/board`.
+
+Set it up under **Income Setup** (`/income-settings`):
+
+1. **Yearly target**, e.g. $100,000. It's spread over Monday–Friday workdays (about $383 a
+   workday, or $1,916 a full week, for $100k).
+2. **Income streams**, each synced into a per-day ledger from January 1:
+   - **GPI hours**: Grace Press time clock hours (needs `GPI_API_URL` / `GPI_API_TOKEN`).
+   - **Odoo**: sums a field per day across matching records. The *Timesheet hours* preset
+     uses `account.analytic.line` → `unit_amount` by `date` for your user. For commissions,
+     pick the model that holds your commission records, its date field and amount field,
+     and set *Counts as* to dollars. Use **Preview** to check the numbers before saving.
+   - **Manual**: amounts you enter by date.
+3. **Hourly rates** for hour-based streams, with an effective date for each change. Dollars
+   are hours × the rate in effect that day, so editing a rate re-prices past days too.
+
+Income counts on the day it was earned (the day worked, or the record's date). Streams sync
+every 15 minutes (`INCOME_SYNC_SEC`), when saved, and from **Sync now**; a failed sync keeps
+the last good data and shows the error on the stream. Dates use US Eastern time
+(`QUESTLOG_TZ`).
+
+The dashboard shows year-to-date against target and pace (ahead or behind, in dollars and
+workdays), projected year-end, what's needed per remaining workday, today / this week /
+this month against target, and charts by day, week and year.
 
 ### Grace Press hours and earnings (GPI source)
 

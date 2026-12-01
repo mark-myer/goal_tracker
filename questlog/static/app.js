@@ -40,6 +40,17 @@ const api = {
   deleteOdooConnection: (id) => api.request(`/odoo/connections/${id}`, { method: 'DELETE' }),
   odooModels: (id) => api.request(`/odoo/connections/${id}/models`),
   odooFields: (id, m) => api.request(`/odoo/connections/${id}/fields?model=${encodeURIComponent(m)}`),
+  incomeSummary: (year) => api.request(`/income/summary${year ? `?year=${year}` : ''}`),
+  incomeGoals: () => api.request('/income/goals'),
+  setIncomeGoal: (year, target) => api.request(`/income/goals/${year}`, { method: 'PUT', body: JSON.stringify({ target }) }),
+  incomeStreams: () => api.request('/income/streams'),
+  createIncomeStream: (d) => api.request('/income/streams', { method: 'POST', body: JSON.stringify(d) }),
+  updateIncomeStream: (id, d) => api.request(`/income/streams/${id}`, { method: 'PUT', body: JSON.stringify(d) }),
+  deleteIncomeStream: (id) => api.request(`/income/streams/${id}`, { method: 'DELETE' }),
+  syncIncomeStream: (id) => api.request(`/income/streams/${id}/sync`, { method: 'POST' }),
+  syncIncome: () => api.request('/income/sync', { method: 'POST' }),
+  previewIncomeStream: (d) => api.request('/income/streams/preview', { method: 'POST', body: JSON.stringify(d) }),
+  setIncomeDay: (id, day, units) => api.request(`/income/streams/${id}/days/${day}`, { method: 'PUT', body: JSON.stringify({ units }) }),
   gpiStatus: () => api.request('/gpi/status'),
   gpiPreview: (period, sinceDate) => api.request(
     `/gpi/preview?period=${encodeURIComponent(period)}${sinceDate ? `&since_date=${encodeURIComponent(sinceDate)}` : ''}`),
@@ -126,7 +137,7 @@ function showToast(msg, type = '') {
 // EventSource retries on its own after a dropped connection, but gives up for
 // good if the server (or a proxy like Cloudflare) answers with a non-200 status.
 // This wrapper reopens the stream with backoff in that case.
-function setupSSE(onUpdate) {
+function setupSSE(onUpdate, eventName = 'metric_update') {
   let src = null;
   let delay = 2000;
   const MAX_DELAY = 60000;
@@ -134,7 +145,7 @@ function setupSSE(onUpdate) {
   const connect = () => {
     src = new EventSource('/events');
     src.onopen = () => { delay = 2000; };
-    src.addEventListener('metric_update', (e) => {
+    src.addEventListener(eventName, (e) => {
       try { onUpdate(JSON.parse(e.data)); } catch (_) { /* ignore */ }
     });
     src.onerror = () => {

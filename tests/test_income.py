@@ -245,3 +245,12 @@ def test_gpi_stream_sync_reads_each_month(fresh, monkeypatch):
     s = client.get("/income/summary").json()
     assert s["ytd"] == pytest.approx((8.72 + 7.0 + 3.5) * 35)
     assert s["streams"][0]["today_units"] == 3.5
+
+
+def test_colors_fill_free_slots_in_order(fresh):
+    a = client.post("/income/streams", json={"name": "a", "kind": "manual", "unit": "currency"}).json()
+    b = client.post("/income/streams", json={"name": "b", "kind": "manual", "unit": "currency"}).json()
+    client.delete(f"/income/streams/{a['id']}")
+    c = client.post("/income/streams", json={"name": "c", "kind": "manual", "unit": "currency"}).json()
+    assert (a["color"], b["color"]) == ("#338ced", "#e76624")
+    assert c["color"] == "#338ced"

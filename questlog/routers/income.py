@@ -10,7 +10,9 @@ from questlog.services.income_sync import SYNCED_KINDS, fetch_daily_units, sync_
 
 router = APIRouter(prefix="/income", tags=["income"])
 
-DEFAULT_COLORS = ["#4f8ef7", "#3cc47a", "#f5a623", "#9b5de5", "#ff6b6b", "#00c4e0"]
+# Categorical series colors (dark-surface steps), assigned in this fixed order so
+# each stream keeps its color; order validated for colorblind separation.
+DEFAULT_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
 
 
 def _stream_or_404(db: Session, stream_id: int) -> IncomeStream:
@@ -25,12 +27,19 @@ def _stream_or_404(db: Session, stream_id: int) -> IncomeStream:
     return stream
 
 
+def _next_color(db: Session) -> str:
+    """First palette color no stream uses yet, so colors never repeat while slots remain."""
+    used = {color for (color,) in db.query(IncomeStream.color).all()}
+    free = [c for c in DEFAULT_COLORS if c not in used]
+    return free[0] if free else DEFAULT_COLORS[len(used) % len(DEFAULT_COLORS)]
+
+
 def _apply(db: Session, stream: IncomeStream, payload: schemas.IncomeStreamIn) -> None:
     if payload.connection_id is not None and not db.get(OdooConnection, payload.connection_id):
         raise HTTPException(status_code=400, detail="Odoo connection not found")
     data = payload.model_dump(exclude={"rates"})
     if data["color"] is None:
-        data["color"] = stream.color or DEFAULT_COLORS[db.query(IncomeStream).count() % len(DEFAULT_COLORS)]
+        data["color"] = stream.color or _next_color(db)
     for field, value in data.items():
         setattr(stream, field, value)
     stream.rates = [IncomeRate(effective_from=r.effective_from, rate=r.rate) for r in sorted(payload.rates, key=lambda r: r.effective_from)]
