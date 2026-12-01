@@ -40,6 +40,8 @@ PY
 - `ODOO_VERIFY_SSL` (optional, default `true`) — set to `false` only for an Odoo
   server with a self-signed certificate; it disables TLS verification and exposes
   the Odoo API key to interception.
+- `GPI_API_URL` / `GPI_API_TOKEN` (optional) — base URL and bearer token of the
+  [GPI Hours API](../gpi-hours-api), which enables the **Grace Press hours** metric source.
 - `QUESTLOG_PASSWORD` — password for the web UI and API.
 - `QUESTLOG_WEBHOOK_TOKEN` — bearer token webhooks must send (see below).
 - `QUESTLOG_SESSION_SECRET` — signs login cookies.
@@ -71,6 +73,20 @@ API calls get `401`, page loads redirect to `/login`.
 - App/API root: `http://localhost:8000/`
 - OpenAPI docs: `http://localhost:8000/docs`
 - SSE stream: `http://localhost:8000/events`
+
+### Grace Press hours and earnings (GPI source)
+
+With `GPI_API_URL` and `GPI_API_TOKEN` set, metrics can use the **Grace Press hours (GPI)**
+source. Choose what to count:
+
+- **Today**, **This week** (Mon–Sun) or **This month**: hours in the current period, which
+  resets when the period rolls over. Good for "work 40 hours this week" goals.
+- **Everything since a date**: cumulative hours from a start date, for goals like
+  "earn $5,000 by March". Completed months are cached for 6 hours to keep requests down.
+
+The source returns hours. Enter an hourly rate in the form and the transform becomes
+`value * <rate>`, so the metric tracks earnings. Periods follow US Eastern time, like the
+API itself. GPI metrics poll at most once a minute, as the API asks.
 
 ### Pushing values via webhook
 

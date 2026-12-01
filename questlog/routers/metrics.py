@@ -1,16 +1,21 @@
-import asyncio
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, selectinload
 
 from questlog import models as schemas
-from questlog.database import Metric, MetricHistory, MetricSourceOdoo, MetricSourceURL, Quest, get_db
+from questlog.database import (
+    Metric,
+    MetricHistory,
+    MetricSourceGPI,
+    MetricSourceOdoo,
+    MetricSourceURL,
+    Quest,
+    get_db,
+)
 from questlog.routers.events import broadcast_event
-from questlog.services.odoo_fetcher import fetch_odoo_metric
 from questlog.services.poller import schedule_metric, unschedule_metric
+from questlog.services.sources import POLLABLE_SOURCES, fetch_raw_value
 from questlog.services.progress import apply_metric_update, sync_quest_completion
 from questlog.services.transform import apply_transform
-from questlog.services.url_fetcher import fetch_url_metric
 
 router = APIRouter()
 
@@ -49,6 +54,9 @@ def create_metric_internal(db: Session, quest_id: int, payload: schemas.MetricCr
                 odoo_aggregate=payload.source_odoo.odoo_aggregate,
             )
         )
+    if payload.source_type == "gpi":
+        gpi = payload.source_gpi or schemas.MetricSourceGPIConfig()
+        db.add(MetricSourceGPI(metric_id=metric.id, period=gpi.period, since_date=gpi.since_date))
 
     return metric
 
@@ -60,6 +68,7 @@ def _metric_query(db: Session, metric_id: int) -> Metric | None:
             selectinload(Metric.quest).selectinload(Quest.metrics),
             selectinload(Metric.url_source),
             selectinload(Metric.odoo_source).selectinload(MetricSourceOdoo.connection),
+            selectinload(Metric.gpi_source),
         )
         .filter(Metric.id == metric_id)
         .first()
@@ -182,28 +191,10 @@ def test_metric_source(metric_id: int, db: Session = Depends(get_db)):
 
     if metric.source_type == "manual":
         raw_value = metric.current_value
-    elif metric.source_type == "url":
-        if not metric.url_source:
-            raise HTTPException(status_code=400, detail="URL source config missing")
-        raw_value = _fetch_or_502(
-            lambda: asyncio.run(
-                fetch_url_metric(metric.url_source.url, metric.url_source.json_path, metric.url_source.headers)
-            )
-        )
-    elif metric.source_type == "odoo":
-        if not metric.odoo_source:
-            raise HTTPException(status_code=400, detail="Odoo source config missing")
-        raw_value = _fetch_or_502(
-            lambda: fetch_odoo_metric(
-                metric.odoo_source.connection,
-                metric.odoo_source.odoo_model,
-                metric.odoo_source.odoo_domain,
-                metric.odoo_source.odoo_field,
-                metric.odoo_source.odoo_aggregate,
-            )
-        )
     elif metric.source_type == "webhook":
         raise HTTPException(status_code=400, detail="Webhook metrics are updated by POSTing to their webhook URL")
+    elif metric.source_type in POLLABLE_SOURCES:
+        raw_value = _fetch_or_502(lambda: fetch_raw_value(metric))
     else:
         raise HTTPException(status_code=400, detail="Unsupported source type")
 

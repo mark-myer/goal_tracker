@@ -1,4 +1,3 @@
-import asyncio
 import logging
 
 from apscheduler.jobstores.base import JobLookupError
@@ -7,17 +6,17 @@ from sqlalchemy.orm import selectinload
 
 from questlog.database import Metric, MetricSourceOdoo, Quest, SessionLocal
 from questlog.routers.events import broadcast_event
-from questlog.services.odoo_fetcher import fetch_odoo_metric
 from questlog.services.progress import apply_metric_update
+from questlog.services.sources import POLLABLE_SOURCES, fetch_raw_value
 from questlog.services.transform import apply_transform
-from questlog.services.url_fetcher import fetch_url_metric
 
 log = logging.getLogger(__name__)
 
 scheduler = BackgroundScheduler(daemon=True)
 
-POLLABLE_SOURCES = {"url", "odoo"}
 MIN_POLL_INTERVAL_SEC = 10
+# Per-source floors, e.g. the GPI Hours API asks for at most one call a minute.
+SOURCE_MIN_POLL_SEC = {"gpi": 60}
 
 
 def _job_id(metric_id: int) -> str:
@@ -33,6 +32,7 @@ def _poll_metric(metric_id: int) -> None:
                 selectinload(Metric.quest).selectinload(Quest.metrics),
                 selectinload(Metric.url_source),
                 selectinload(Metric.odoo_source).selectinload(MetricSourceOdoo.connection),
+                selectinload(Metric.gpi_source),
             )
             .filter(Metric.id == metric_id)
             .first()
@@ -40,19 +40,10 @@ def _poll_metric(metric_id: int) -> None:
         if not metric:
             unschedule_metric(metric_id)
             return
-
-        if metric.source_type == "url" and metric.url_source:
-            raw = asyncio.run(fetch_url_metric(metric.url_source.url, metric.url_source.json_path, metric.url_source.headers))
-        elif metric.source_type == "odoo" and metric.odoo_source:
-            raw = fetch_odoo_metric(
-                metric.odoo_source.connection,
-                metric.odoo_source.odoo_model,
-                metric.odoo_source.odoo_domain,
-                metric.odoo_source.odoo_field,
-                metric.odoo_source.odoo_aggregate,
-            )
-        else:
+        if metric.source_type not in POLLABLE_SOURCES:
             return
+
+        raw = fetch_raw_value(metric)
 
         value = apply_transform(raw, metric.transform_expression)
         progress, _completed = apply_metric_update(db, metric, raw, value)
@@ -85,7 +76,7 @@ def schedule_metric(metric: Metric) -> None:
     scheduler.add_job(
         _poll_metric,
         "interval",
-        seconds=max(interval, MIN_POLL_INTERVAL_SEC),
+        seconds=max(interval, MIN_POLL_INTERVAL_SEC, SOURCE_MIN_POLL_SEC.get(metric.source_type, 0)),
         id=_job_id(metric.id),
         args=[metric.id],
         replace_existing=True,

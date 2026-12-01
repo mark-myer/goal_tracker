@@ -40,6 +40,9 @@ const api = {
   deleteOdooConnection: (id) => api.request(`/odoo/connections/${id}`, { method: 'DELETE' }),
   odooModels: (id) => api.request(`/odoo/connections/${id}/models`),
   odooFields: (id, m) => api.request(`/odoo/connections/${id}/fields?model=${encodeURIComponent(m)}`),
+  gpiStatus: () => api.request('/gpi/status'),
+  gpiPreview: (period, sinceDate) => api.request(
+    `/gpi/preview?period=${encodeURIComponent(period)}${sinceDate ? `&since_date=${encodeURIComponent(sinceDate)}` : ''}`),
   odooRunQuery: (id, d) => api.request(`/odoo/connections/${id}/query`, { method: 'POST', body: JSON.stringify(d) }),
 };
 
@@ -81,7 +84,7 @@ function deadlineText(dateStr) {
 }
 
 function srcBadgeHtml(sourceType) {
-  const map = { odoo: 'src-odoo', url: 'src-url', webhook: 'src-webhook', manual: 'src-manual' };
+  const map = { odoo: 'src-odoo', url: 'src-url', webhook: 'src-webhook', manual: 'src-manual', gpi: 'src-gpi' };
   const cls = map[sourceType] || 'src-manual';
   return `<span class="src-badge ${escapeHtml(cls)}">${escapeHtml((sourceType || 'manual').toUpperCase())}</span>`;
 }

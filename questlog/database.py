@@ -5,6 +5,7 @@ import logging
 
 from sqlalchemy import (
     JSON,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -99,6 +100,7 @@ class Metric(Base):
     quest: Mapped[Quest] = relationship(back_populates="metrics")
     url_source: Mapped["MetricSourceURL | None"] = relationship(back_populates="metric", uselist=False, cascade="all, delete-orphan")
     odoo_source: Mapped["MetricSourceOdoo | None"] = relationship(back_populates="metric", uselist=False, cascade="all, delete-orphan")
+    gpi_source: Mapped["MetricSourceGPI | None"] = relationship(back_populates="metric", uselist=False, cascade="all, delete-orphan")
     history: Mapped[list["MetricHistory"]] = relationship(back_populates="metric", cascade="all, delete-orphan")
 
 
@@ -125,6 +127,19 @@ class MetricSourceOdoo(Base):
 
     metric: Mapped[Metric] = relationship(back_populates="odoo_source")
     connection: Mapped["OdooConnection"] = relationship(back_populates="metric_sources")
+
+
+class MetricSourceGPI(Base):
+    """Hours from the GPI Hours API (Grace Press time clock)."""
+
+    __tablename__ = "metric_source_gpi"
+
+    metric_id: Mapped[int] = mapped_column(ForeignKey("metrics.id"), primary_key=True)
+    # "day", "week" or "month" (the current one), or "since" (cumulative from since_date)
+    period: Mapped[str] = mapped_column(String, default="month", nullable=False)
+    since_date: Mapped[dt.date | None] = mapped_column(Date)
+
+    metric: Mapped[Metric] = relationship(back_populates="gpi_source")
 
 
 class MetricHistory(Base):

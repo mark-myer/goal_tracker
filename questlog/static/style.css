@@ -562,6 +562,7 @@ input[type="number"] {
 .src-badge.src-url { background: rgba(0, 196, 224, 0.15); color: #4dd8ea; }
 .src-badge.src-manual { background: rgba(90, 100, 122, 0.25); color: #9ab; }
 .src-badge.src-webhook { background: rgba(247, 127, 0, 0.2); color: #ffad50; }
+.src-badge.src-gpi { background: rgba(60, 196, 122, 0.18); color: #6fe0a2; }
 
 /* ─── Empty state ─── */
 .empty-state {

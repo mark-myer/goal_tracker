@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 from questlog.database import Base, engine
 from questlog.main import app
-from questlog.routers import metrics as metrics_router
+from questlog.services import sources
 
 from conftest import login
 
@@ -64,7 +64,7 @@ def test_failing_source_returns_502(monkeypatch):
     async def boom(*_args, **_kwargs):
         raise ConnectionError("connection refused")
 
-    monkeypatch.setattr(metrics_router, "fetch_url_metric", boom)
+    monkeypatch.setattr(sources, "fetch_url_metric", boom)
     r = client.post(f"/metrics/{metric['id']}/test")
     assert r.status_code == 502
     assert "connection refused" in r.json()["detail"]

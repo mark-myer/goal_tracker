@@ -64,6 +64,7 @@ function metricBlockHtml(idx) {
           <option value="url">URL (JSON)</option>
           <option value="odoo">Odoo</option>
           <option value="webhook">Webhook</option>
+          <option value="gpi">Grace Press hours (GPI)</option>
         </select>
       </div>
       <div class="field">
@@ -133,6 +134,41 @@ function metricBlockHtml(idx) {
         </div>
       </div>
 
+      <!-- GPI Hours API config -->
+      <div class="gpi-config" style="display:none">
+        <div class="source-config-label">Grace Press Hours</div>
+        <p class="gpi-not-configured" style="display:none;font-size:0.85rem;color:#ff9090;margin:0 0 0.6rem">
+          The GPI API isn't configured on the server. Set <code>GPI_API_URL</code> and <code>GPI_API_TOKEN</code>, then restart QuestLog.
+        </p>
+        <div class="form-grid">
+          <div class="field">
+            <label>Hours for</label>
+            <select name="m_gpi_period">
+              <option value="since">Everything since a date</option>
+              <option value="month" selected>This month</option>
+              <option value="week">This week (Mon–Sun)</option>
+              <option value="day">Today</option>
+            </select>
+          </div>
+          <div class="field gpi-since-field" style="display:none">
+            <label>Start date</label>
+            <input name="m_gpi_since" type="date" />
+          </div>
+          <div class="field">
+            <label>Hourly rate <span style="color:var(--muted);font-weight:400">(for earnings)</span></label>
+            <input name="m_gpi_rate" type="number" step="0.01" min="0" placeholder="e.g. 35" />
+          </div>
+        </div>
+        <p style="font-size:0.78rem;color:var(--muted);margin:0.4rem 0 0">
+          The source reports hours. With an hourly rate, the transform becomes <code>value * rate</code> so the metric tracks earnings.
+          Weeks and months are US Eastern time.
+        </p>
+        <div style="margin-top:0.6rem">
+          <button type="button" class="btn sm secondary btn-gpi-preview">▶ Preview</button>
+          <div class="test-result gpi-preview-result" style="display:none"></div>
+        </div>
+      </div>
+
       <!-- Webhook config (no fields needed) -->
       <div class="webhook-config" style="display:none">
         <div class="source-config-label">Webhook Source</div>
@@ -185,6 +221,46 @@ function bindMetricBlock(el, idx) {
 
   // Test source button
   el.querySelector('.btn-test-source')?.addEventListener('click', () => testSourceNow(el));
+
+  // GPI: show the start date only for cumulative totals; hourly rate drives the transform
+  el.querySelector('[name="m_gpi_period"]').addEventListener('change', () => updateGpiFields(el));
+  el.querySelector('[name="m_gpi_rate"]').addEventListener('input', () => {
+    const rate = parseFloat(el.querySelector('[name="m_gpi_rate"]').value);
+    el.querySelector('[name="m_transform"]').value = rate > 0 ? `value * ${rate}` : '';
+  });
+  el.querySelector('.btn-gpi-preview').addEventListener('click', () => previewGpi(el));
+}
+
+function updateGpiFields(el) {
+  const period = el.querySelector('[name="m_gpi_period"]').value;
+  el.querySelector('.gpi-since-field').style.display = period === 'since' ? '' : 'none';
+}
+
+async function previewGpi(el) {
+  const out = el.querySelector('.gpi-preview-result');
+  const period = el.querySelector('[name="m_gpi_period"]').value;
+  const since  = el.querySelector('[name="m_gpi_since"]').value;
+  const rate   = parseFloat(el.querySelector('[name="m_gpi_rate"]').value);
+  out.style.display = '';
+  out.className = 'test-result gpi-preview-result';
+  out.textContent = 'Fetching…';
+  try {
+    const { hours } = await api.gpiPreview(period, period === 'since' ? since : null);
+    out.textContent = rate > 0
+      ? `${formatNum(hours, 'h')} × $${rate} = $${(hours * rate).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+      : `${formatNum(hours, 'h')}`;
+  } catch (e) {
+    out.className = 'test-result gpi-preview-result error';
+    out.textContent = e.message;
+  }
+}
+
+let gpiConfigured = null;
+async function checkGpiConfigured(el) {
+  if (gpiConfigured === null) {
+    try { gpiConfigured = (await api.gpiStatus()).configured; } catch (_) { gpiConfigured = true; }
+  }
+  el.querySelector('.gpi-not-configured').style.display = gpiConfigured ? 'none' : '';
 }
 
 function updateSourceConfig(el) {
@@ -193,12 +269,22 @@ function updateSourceConfig(el) {
   const url  = el.querySelector('.url-config');
   const odoo = el.querySelector('.odoo-config');
   const wh   = el.querySelector('.webhook-config');
+  const gpi  = el.querySelector('.gpi-config');
   const testArea = el.querySelector('.source-test-area');
 
   cfg.style.display  = type === 'manual' ? 'none' : '';
   url.style.display  = type === 'url' ? '' : 'none';
   odoo.style.display = type === 'odoo' ? '' : 'none';
   wh.style.display   = type === 'webhook' ? '' : 'none';
+  gpi.style.display  = type === 'gpi' ? '' : 'none';
+  if (type === 'gpi') {
+    updateGpiFields(el);
+    checkGpiConfigured(el);
+    const unit = el.querySelector('[name="m_unit"]');
+    const poll = el.querySelector('[name="m_poll_interval"]');
+    if (!unit.value) unit.value = '$';
+    if (!poll.value) poll.value = '900';
+  }
   testArea.style.display = (type === 'url' || type === 'odoo') ? '' : 'none';
 }
 
@@ -288,6 +374,11 @@ function readMetricBlock(el) {
         odoo_aggregate: v('m_odoo_agg') || 'sum',
       };
     }
+  }
+
+  if (metric.source_type === 'gpi') {
+    const period = v('m_gpi_period') || 'month';
+    metric.source_gpi = { period, since_date: period === 'since' ? (v('m_gpi_since') || null) : null };
   }
 
   return metric;

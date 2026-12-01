@@ -1,7 +1,7 @@
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from questlog.services.transform import validate_transform
 
@@ -18,6 +18,17 @@ class MetricSourceOdooConfig(BaseModel):
     odoo_domain: str = "[]"
     odoo_field: str
     odoo_aggregate: str = "sum"
+
+
+class MetricSourceGPIConfig(BaseModel):
+    period: Literal["day", "week", "month", "since"] = "month"
+    since_date: dt.date | None = None
+
+    @model_validator(mode="after")
+    def _since_needs_date(self):
+        if self.period == "since" and self.since_date is None:
+            raise ValueError("since_date is required when period is 'since'")
+        return self
 
 
 class MetricBase(BaseModel):
@@ -38,6 +49,7 @@ class MetricCreate(MetricBase):
     current_value: float = 0
     source_url: MetricSourceURLConfig | None = None
     source_odoo: MetricSourceOdooConfig | None = None
+    source_gpi: MetricSourceGPIConfig | None = None
 
 
 class MetricUpdate(BaseModel):

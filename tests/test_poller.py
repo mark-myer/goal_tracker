@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 from questlog.database import Base, engine
 from questlog.main import app
-from questlog.services import poller
+from questlog.services import poller, sources
 
 from conftest import login
 
@@ -94,13 +94,13 @@ def test_poll_updates_value_and_survives_errors(monkeypatch):
     async def fake_fetch(url, json_path, headers=None):
         return 42.0
 
-    monkeypatch.setattr(poller, "fetch_url_metric", fake_fetch)
+    monkeypatch.setattr(sources, "fetch_url_metric", fake_fetch)
     poller._poll_metric(metric["id"])
     assert client.get(f"/quests/{quest['id']}").json()["metrics"][0]["current_value"] == 42.0
 
     async def failing_fetch(url, json_path, headers=None):
         raise RuntimeError("upstream down")
 
-    monkeypatch.setattr(poller, "fetch_url_metric", failing_fetch)
+    monkeypatch.setattr(sources, "fetch_url_metric", failing_fetch)
     poller._poll_metric(metric["id"])  # must not raise
     assert client.get(f"/quests/{quest['id']}").json()["metrics"][0]["current_value"] == 42.0
