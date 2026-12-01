@@ -112,13 +112,30 @@ function showToast(msg, type = '') {
 }
 
 /* ─── SSE live updates ─── */
+// EventSource retries on its own after a dropped connection, but gives up for
+// good if the server (or a proxy like Cloudflare) answers with a non-200 status.
+// This wrapper reopens the stream with backoff in that case.
 function setupSSE(onUpdate) {
-  const src = new EventSource('/events');
-  src.addEventListener('metric_update', (e) => {
-    try { onUpdate(JSON.parse(e.data)); } catch (_) { /* ignore */ }
-  });
-  src.onerror = () => console.warn('SSE connection lost');
-  return src;
+  let src = null;
+  let delay = 2000;
+  const MAX_DELAY = 60000;
+
+  const connect = () => {
+    src = new EventSource('/events');
+    src.onopen = () => { delay = 2000; };
+    src.addEventListener('metric_update', (e) => {
+      try { onUpdate(JSON.parse(e.data)); } catch (_) { /* ignore */ }
+    });
+    src.onerror = () => {
+      if (src.readyState !== EventSource.CLOSED) return; // browser is retrying
+      console.warn(`SSE closed; reconnecting in ${delay / 1000}s`);
+      setTimeout(connect, delay);
+      delay = Math.min(delay * 2, MAX_DELAY);
+    };
+  };
+
+  connect();
+  return { close: () => src && src.close() };
 }
 
 /* ─── Domain Builder ─── */
