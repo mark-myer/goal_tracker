@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from questlog import models as schemas
 from questlog.crypto import encrypt_value
-from questlog.database import OdooConnection, get_db
+from questlog.database import Metric, MetricSourceOdoo, OdooConnection, get_db
 from questlog.services.odoo_fetcher import browse_models, debug_query, get_numeric_fields, test_connection
 
 router = APIRouter(prefix="/odoo", tags=["odoo"])
@@ -27,6 +27,37 @@ def create_connection(payload: schemas.OdooConnectionCreate, db: Session = Depen
     db.commit()
     db.refresh(connection)
     return connection
+
+
+@router.delete("/connections/{connection_id}")
+def delete_connection(connection_id: int, db: Session = Depends(get_db)):
+    connection = (
+        db.query(OdooConnection)
+        .options(
+            selectinload(OdooConnection.metric_sources)
+            .selectinload(MetricSourceOdoo.metric)
+            .selectinload(Metric.quest)
+        )
+        .filter(OdooConnection.id == connection_id)
+        .first()
+    )
+    if not connection:
+        raise HTTPException(status_code=404, detail="Connection not found")
+
+    # Deleting a connection that metrics still poll would break them silently.
+    if connection.metric_sources:
+        in_use = ", ".join(
+            f"{source.metric.quest.title} › {source.metric.label}" for source in connection.metric_sources
+        )
+        raise HTTPException(
+            status_code=409,
+            detail=f"Connection is used by {len(connection.metric_sources)} metric(s): {in_use}. "
+            "Delete those metrics first.",
+        )
+
+    db.delete(connection)
+    db.commit()
+    return {"deleted": True}
 
 
 @router.post("/connections/{connection_id}/test")

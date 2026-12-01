@@ -37,6 +37,7 @@ const api = {
   listOdooConnections: () => api.request('/odoo/connections'),
   createOdooConnection: (d) => api.request('/odoo/connections', { method: 'POST', body: JSON.stringify(d) }),
   testOdooConnection: (id) => api.request(`/odoo/connections/${id}/test`, { method: 'POST' }),
+  deleteOdooConnection: (id) => api.request(`/odoo/connections/${id}`, { method: 'DELETE' }),
   odooModels: (id) => api.request(`/odoo/connections/${id}/models`),
   odooFields: (id, m) => api.request(`/odoo/connections/${id}/fields?model=${encodeURIComponent(m)}`),
   odooRunQuery: (id, d) => api.request(`/odoo/connections/${id}/query`, { method: 'POST', body: JSON.stringify(d) }),

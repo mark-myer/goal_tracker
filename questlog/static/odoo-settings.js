@@ -41,6 +41,7 @@ function renderConnectionList() {
       </div>
       <div class="connection-actions">
         <button class="btn sm secondary" data-test-conn="${c.id}">Test</button>
+        <button class="btn sm danger" data-delete-conn="${c.id}" title="Delete connection">🗑</button>
         <div id="test-result-${c.id}" class="test-result" style="display:none;padding:0.3rem 0.6rem;font-size:0.78rem"></div>
       </div>
     </div>`).join('');
@@ -69,6 +70,19 @@ async function testConnection(connId) {
   } catch (e) {
     resultEl.className = 'test-result error';
     resultEl.textContent = `❌ ${e.message}`;
+  }
+}
+
+// ── Delete connection ──────────────────────────────────────────
+async function deleteConnection(connId) {
+  const conn = connections.find(c => c.id === connId);
+  if (!conn || !confirm(`Delete Odoo connection "${conn.name}"? Its saved API key will be removed.`)) return;
+  try {
+    await api.deleteOdooConnection(connId);
+    await loadConnections();
+    showToast('Connection deleted.', 'success');
+  } catch (e) {
+    showToast(e.message, 'error');
   }
 }
 
@@ -290,6 +304,8 @@ async function init() {
   document.getElementById('connectionList').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-test-conn]');
     if (btn) testConnection(parseInt(btn.dataset.testConn, 10));
+    const del = e.target.closest('[data-delete-conn]');
+    if (del) deleteConnection(parseInt(del.dataset.deleteConn, 10));
   });
 
   document.getElementById('addConnForm').addEventListener('submit', handleAddConn);
