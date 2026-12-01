@@ -37,6 +37,9 @@ print(Fernet.generate_key().decode())
 PY
 ```
 
+- `ODOO_VERIFY_SSL` (optional, default `true`) — set to `false` only for an Odoo
+  server with a self-signed certificate; it disables TLS verification and exposes
+  the Odoo API key to interception.
 - `QUESTLOG_PASSWORD` — password for the web UI and API.
 - `QUESTLOG_WEBHOOK_TOKEN` — bearer token webhooks must send (see below).
 - `QUESTLOG_SESSION_SECRET` — signs login cookies.

@@ -8,8 +8,9 @@ from questlog.database import OdooConnection
 
 
 def _ssl_context() -> ssl.SSLContext | None:
-    """Return an SSL context.  Set ODOO_VERIFY_SSL=true to enforce cert verification."""
-    verify = os.getenv("ODOO_VERIFY_SSL", "false").strip().lower() in ("true", "1", "yes")
+    """Return an SSL context. Certificates are verified unless ODOO_VERIFY_SSL=false
+    (only for self-signed test servers: it exposes the API key to interception)."""
+    verify = os.getenv("ODOO_VERIFY_SSL", "true").strip().lower() not in ("false", "0", "no")
     if verify:
         return None  # xmlrpc.client default — verifies certs
     ctx = ssl.create_default_context()
