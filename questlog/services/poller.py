@@ -1,4 +1,6 @@
+import datetime as dt
 import logging
+import os
 
 from apscheduler.jobstores.base import JobLookupError
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -90,9 +92,31 @@ def unschedule_metric(metric_id: int) -> None:
         pass
 
 
+INCOME_SYNC_SEC = int(os.getenv("INCOME_SYNC_SEC", "900"))
+
+
+def _sync_income() -> None:
+    from questlog.services.income_sync import sync_all  # local import: income_sync imports this module's deps
+
+    try:
+        sync_all()
+    except Exception:
+        log.exception("Income sync failed")
+
+
 def start_scheduler() -> None:
     if not scheduler.running:
         scheduler.start()
+
+    # Income streams sync on a fixed interval, and once right after startup.
+    scheduler.add_job(
+        _sync_income,
+        "interval",
+        seconds=max(INCOME_SYNC_SEC, 60),
+        id="income-sync",
+        replace_existing=True,
+        next_run_time=dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=5),
+    )
 
     db = SessionLocal()
     try:

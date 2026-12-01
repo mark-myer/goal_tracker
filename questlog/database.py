@@ -9,9 +9,11 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Boolean,
     Integer,
     String,
     Text,
+    UniqueConstraint,
     TypeDecorator,
     create_engine,
     inspect,
@@ -165,6 +167,73 @@ class OdooConnection(Base):
     api_key: Mapped[str] = mapped_column(String, nullable=False)
 
     metric_sources: Mapped[list[MetricSourceOdoo]] = relationship(back_populates="connection")
+
+
+# ── Income tracking ────────────────────────────────────────────
+# Each income stream syncs a daily ledger of units (hours, or currency for
+# streams that already report money). Dollar amounts are computed at read time
+# as units × the rate in effect that day, so editing a rate re-prices history.
+
+
+class IncomeGoal(Base):
+    __tablename__ = "income_goals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
+    target: Mapped[float] = mapped_column(Float, nullable=False)
+
+
+class IncomeStream(Base):
+    __tablename__ = "income_streams"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    kind: Mapped[str] = mapped_column(String, nullable=False)  # "gpi" | "odoo" | "manual"
+    unit: Mapped[str] = mapped_column(String, default="hours", nullable=False)  # "hours" | "currency"
+    color: Mapped[str | None] = mapped_column(String)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    # Odoo streams: sum value_field per day of date_field over records matching domain.
+    connection_id: Mapped[int | None] = mapped_column(ForeignKey("odoo_connections.id"))
+    odoo_model: Mapped[str | None] = mapped_column(String)
+    odoo_date_field: Mapped[str | None] = mapped_column(String)
+    odoo_value_field: Mapped[str | None] = mapped_column(String)
+    odoo_domain: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+
+    last_synced_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime)
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+    connection: Mapped["OdooConnection | None"] = relationship()
+    rates: Mapped[list["IncomeRate"]] = relationship(
+        back_populates="stream", cascade="all, delete-orphan", order_by="IncomeRate.effective_from"
+    )
+    days: Mapped[list["IncomeDay"]] = relationship(back_populates="stream", cascade="all, delete-orphan")
+
+
+class IncomeRate(Base):
+    """Pay per unit from effective_from onward (until the next rate starts)."""
+
+    __tablename__ = "income_rates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    stream_id: Mapped[int] = mapped_column(ForeignKey("income_streams.id"), nullable=False)
+    effective_from: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    rate: Mapped[float] = mapped_column(Float, nullable=False)
+
+    stream: Mapped[IncomeStream] = relationship(back_populates="rates")
+
+
+class IncomeDay(Base):
+    __tablename__ = "income_days"
+    __table_args__ = (UniqueConstraint("stream_id", "day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    stream_id: Mapped[int] = mapped_column(ForeignKey("income_streams.id"), nullable=False, index=True)
+    day: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    units: Mapped[float] = mapped_column(Float, nullable=False)
+
+    stream: Mapped[IncomeStream] = relationship(back_populates="days")
 
 
 class User(Base):

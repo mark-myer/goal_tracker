@@ -27,18 +27,18 @@ def set_event_loop(loop: asyncio.AbstractEventLoop) -> None:
     _main_loop = loop
 
 
-def _enqueue(queue: asyncio.Queue, payload: dict) -> None:
+def _enqueue(queue: asyncio.Queue, item: tuple[str, dict]) -> None:
     try:
-        queue.put_nowait(payload)
+        queue.put_nowait(item)
     except asyncio.QueueFull:
         pass  # slow/stalled client; drop rather than grow unbounded
 
 
-def broadcast_event(payload: dict) -> None:
+def broadcast_event(payload: dict, event: str = "metric_update") -> None:
     if not _main_loop:
         return
     for queue in list(_subscribers):
-        _main_loop.call_soon_threadsafe(_enqueue, queue, payload)
+        _main_loop.call_soon_threadsafe(_enqueue, queue, (event, payload))
 
 
 async def _stream(request: Request) -> AsyncGenerator[str, None]:
@@ -52,8 +52,8 @@ async def _stream(request: Request) -> AsyncGenerator[str, None]:
             if await request.is_disconnected():
                 break
             try:
-                payload = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_SEC)
-                yield f"event: metric_update\ndata: {json.dumps(payload)}\n\n"
+                event, payload = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_SEC)
+                yield f"event: {event}\ndata: {json.dumps(payload)}\n\n"
             except TimeoutError:
                 yield ": keepalive\n\n"
     finally:

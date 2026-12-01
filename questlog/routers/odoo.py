@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from questlog import models as schemas
 from questlog.crypto import encrypt_value
-from questlog.database import Metric, MetricSourceOdoo, OdooConnection, get_db
+from questlog.database import IncomeStream, Metric, MetricSourceOdoo, OdooConnection, get_db
 from questlog.services.odoo_fetcher import browse_models, debug_query, get_numeric_fields, test_connection
 
 router = APIRouter(prefix="/odoo", tags=["odoo"])
@@ -53,6 +53,14 @@ def delete_connection(connection_id: int, db: Session = Depends(get_db)):
             status_code=409,
             detail=f"Connection is used by {len(connection.metric_sources)} metric(s): {in_use}. "
             "Delete those metrics first.",
+        )
+
+    streams = db.query(IncomeStream).filter(IncomeStream.connection_id == connection_id).all()
+    if streams:
+        names = ", ".join(stream.name for stream in streams)
+        raise HTTPException(
+            status_code=409,
+            detail=f"Connection is used by income stream(s): {names}. Delete or change those first.",
         )
 
     db.delete(connection)

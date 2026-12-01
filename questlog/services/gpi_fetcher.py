@@ -70,7 +70,7 @@ def today_eastern() -> dt.date:
     return dt.datetime.now(EASTERN).date()
 
 
-def _month_by_day(month_start: dt.date, current: bool) -> dict[str, float]:
+def month_by_day(month_start: dt.date, current: bool) -> dict[str, float]:
     if current:
         return _get("month", month_start)["by_day"]
     key = (os.getenv("GPI_API_URL", ""), month_start.isoformat())
@@ -84,7 +84,7 @@ def _month_by_day(month_start: dt.date, current: bool) -> dict[str, float]:
     return by_day
 
 
-def _next_month(d: dt.date) -> dt.date:
+def next_month(d: dt.date) -> dt.date:
     return (d.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
 
 
@@ -94,10 +94,10 @@ def hours_since(since: dt.date, today: dt.date | None = None) -> float:
     month = since.replace(day=1)
     while month <= today:
         current = (month.year, month.month) == (today.year, today.month)
-        for day, hours in _month_by_day(month, current).items():
+        for day, hours in month_by_day(month, current).items():
             if dt.date.fromisoformat(day) >= since:
                 total += float(hours)
-        month = _next_month(month)
+        month = next_month(month)
     return round(total, 2)
 
 

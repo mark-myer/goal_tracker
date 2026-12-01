@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -173,3 +174,80 @@ class UserStats(BaseModel):
     level_floor_xp: int
     next_level_xp: int
     streak: int = 0
+
+
+# ── Income tracking ────────────────────────────────────────────
+class IncomeGoalIn(BaseModel):
+    target: float = Field(gt=0)
+
+
+class IncomeGoalOut(IncomeGoalIn):
+    year: int
+
+    model_config = {"from_attributes": True}
+
+
+class IncomeRateIn(BaseModel):
+    effective_from: dt.date
+    rate: float = Field(ge=0)
+
+
+class IncomeRateOut(IncomeRateIn):
+    model_config = {"from_attributes": True}
+
+
+class IncomeStreamIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    kind: Literal["gpi", "odoo", "manual"]
+    unit: Literal["hours", "currency"] = "hours"
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    active: bool = True
+    sort_order: int = 0
+    connection_id: int | None = None
+    odoo_model: str | None = None
+    odoo_date_field: str | None = None
+    odoo_value_field: str | None = None
+    odoo_domain: str = "[]"
+    rates: list[IncomeRateIn] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.kind == "odoo" and not (
+            self.connection_id and self.odoo_model and self.odoo_date_field and self.odoo_value_field
+        ):
+            raise ValueError("Odoo streams need a connection, model, date field and value field")
+        if self.kind == "gpi" and self.unit != "hours":
+            raise ValueError("GPI streams report hours")
+        try:
+            if not isinstance(json.loads(self.odoo_domain or "[]"), list):
+                raise ValueError
+        except ValueError as exc:
+            raise ValueError("odoo_domain must be a JSON list") from exc
+        dates = [r.effective_from for r in self.rates]
+        if len(dates) != len(set(dates)):
+            raise ValueError("Two rates start on the same date")
+        return self
+
+
+class IncomeStreamOut(BaseModel):
+    id: int
+    name: str
+    kind: str
+    unit: str
+    color: str | None
+    active: bool
+    sort_order: int
+    connection_id: int | None
+    odoo_model: str | None
+    odoo_date_field: str | None
+    odoo_value_field: str | None
+    odoo_domain: str
+    rates: list[IncomeRateOut]
+    last_synced_at: dt.datetime | None
+    last_error: str | None
+
+    model_config = {"from_attributes": True}
+
+
+class IncomeDayIn(BaseModel):
+    units: float
