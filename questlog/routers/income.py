@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, selectinload
 
 from questlog import models as schemas
-from questlog.database import IncomeDay, IncomeGoal, IncomeRate, IncomeStream, OdooConnection, get_db
-from questlog.services.income import StreamInfo, compute_summary, local_today
+from questlog.database import DayOff, IncomeDay, IncomePeriod, IncomeRate, IncomeStream, OdooConnection, get_db
+from questlog.services.holidays import us_federal_holidays_between
+from questlog.services.income import StreamInfo, Workdays, compute_summary, local_today
 from questlog.services.income_sync import SYNCED_KINDS, fetch_daily_units, sync_all, sync_stream
 
 router = APIRouter(prefix="/income", tags=["income"])
@@ -45,28 +46,130 @@ def _apply(db: Session, stream: IncomeStream, payload: schemas.IncomeStreamIn) -
     stream.rates = [IncomeRate(effective_from=r.effective_from, rate=r.rate) for r in sorted(payload.rates, key=lambda r: r.effective_from)]
 
 
-# ── Goal ───────────────────────────────────────────────────────
-@router.get("/goals", response_model=list[schemas.IncomeGoalOut])
-def list_goals(db: Session = Depends(get_db)):
-    return db.query(IncomeGoal).order_by(IncomeGoal.year).all()
+# ── Goal periods ───────────────────────────────────────────────
+def _days_off(db: Session, start: dt.date, end: dt.date) -> dict[dt.date, str]:
+    rows = db.query(DayOff).filter(DayOff.day >= start, DayOff.day <= end).all()
+    return {row.day: row.label for row in rows}
 
 
-@router.put("/goals/{year}", response_model=schemas.IncomeGoalOut)
-def set_goal(year: int, payload: schemas.IncomeGoalIn, db: Session = Depends(get_db)):
-    if not 2000 <= year <= 2100:
-        raise HTTPException(status_code=400, detail="Year out of range")
-    goal = db.query(IncomeGoal).filter(IncomeGoal.year == year).first() or IncomeGoal(year=year)
-    goal.target = payload.target
-    db.add(goal)
+def _period_out(db: Session, period: IncomePeriod) -> schemas.IncomePeriodOut:
+    off = _days_off(db, period.start_date, period.end_date)
+    wd = Workdays(period.start_date, period.end_date + dt.timedelta(days=1), set(off))
+    return schemas.IncomePeriodOut(
+        id=period.id,
+        name=period.name,
+        start_date=period.start_date,
+        end_date=period.end_date,
+        target=period.target,
+        workdays=wd.total,
+        per_workday=round(period.target / wd.total, 2) if wd.total else 0.0,
+        days_off=sum(1 for d in off if d.weekday() < 5),
+    )
+
+
+def _period_or_404(db: Session, period_id: int) -> IncomePeriod:
+    period = db.get(IncomePeriod, period_id)
+    if not period:
+        raise HTTPException(status_code=404, detail="Goal period not found")
+    return period
+
+
+def _default_name(payload: schemas.IncomePeriodIn) -> str:
+    if payload.name.strip():
+        return payload.name.strip()
+    s, e = payload.start_date, payload.end_date
+    if (s.month, s.day, e.month, e.day) == (1, 1, 12, 31) and s.year == e.year:
+        return str(s.year)
+    return f"{s:%b %Y} – {e:%b %Y}"
+
+
+def current_period(db: Session, today: dt.date) -> IncomePeriod | None:
+    """The period containing today (latest-starting if several), else the most recent one."""
+    periods = db.query(IncomePeriod).order_by(IncomePeriod.start_date.desc()).all()
+    active = [p for p in periods if p.start_date <= today <= p.end_date]
+    if active:
+        return active[0]
+    past = [p for p in periods if p.start_date <= today]
+    return past[0] if past else (periods[-1] if periods else None)
+
+
+@router.get("/periods", response_model=list[schemas.IncomePeriodOut])
+def list_periods(db: Session = Depends(get_db)):
+    periods = db.query(IncomePeriod).order_by(IncomePeriod.start_date.desc()).all()
+    return [_period_out(db, p) for p in periods]
+
+
+@router.post("/periods", response_model=schemas.IncomePeriodOut)
+def create_period(payload: schemas.IncomePeriodIn, db: Session = Depends(get_db)):
+    period = IncomePeriod(**payload.model_dump(exclude={"name"}), name=_default_name(payload))
+    db.add(period)
     db.commit()
-    return goal
+    return _period_out(db, period)
+
+
+@router.put("/periods/{period_id}", response_model=schemas.IncomePeriodOut)
+def update_period(period_id: int, payload: schemas.IncomePeriodIn, db: Session = Depends(get_db)):
+    period = _period_or_404(db, period_id)
+    for key, value in payload.model_dump(exclude={"name"}).items():
+        setattr(period, key, value)
+    period.name = _default_name(payload)
+    db.commit()
+    return _period_out(db, period)
+
+
+@router.delete("/periods/{period_id}")
+def delete_period(period_id: int, db: Session = Depends(get_db)):
+    db.delete(_period_or_404(db, period_id))
+    db.commit()
+    return {"deleted": True}
+
+
+# ── Days off ───────────────────────────────────────────────────
+@router.get("/days-off", response_model=list[schemas.DayOffOut])
+def list_days_off(start: dt.date | None = None, end: dt.date | None = None, db: Session = Depends(get_db)):
+    query = db.query(DayOff)
+    if start:
+        query = query.filter(DayOff.day >= start)
+    if end:
+        query = query.filter(DayOff.day <= end)
+    return query.order_by(DayOff.day).all()
+
+
+@router.put("/days-off/{day}", response_model=schemas.DayOffOut)
+def set_day_off(day: dt.date, payload: schemas.DayOffIn, db: Session = Depends(get_db)):
+    row = db.query(DayOff).filter(DayOff.day == day).first() or DayOff(day=day)
+    row.label = payload.label
+    db.add(row)
+    db.commit()
+    return row
+
+
+@router.delete("/days-off/{day}")
+def delete_day_off(day: dt.date, db: Session = Depends(get_db)):
+    deleted = db.query(DayOff).filter(DayOff.day == day).delete()
+    db.commit()
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Not a day off")
+    return {"deleted": True}
+
+
+@router.post("/days-off/us-federal", response_model=list[schemas.DayOffOut])
+def add_us_federal_holidays(start: dt.date, end: dt.date, db: Session = Depends(get_db)):
+    """Add observed US federal holidays in [start, end]; existing days off are left as they are."""
+    if end < start or (end - start).days > 3 * 366:
+        raise HTTPException(status_code=400, detail="Invalid date range")
+    existing = {row.day for row in db.query(DayOff).filter(DayOff.day >= start, DayOff.day <= end)}
+    added = [DayOff(day=day, label=name) for day, name in us_federal_holidays_between(start, end) if day not in existing]
+    db.add_all(added)
+    db.commit()
+    return added
 
 
 # ── Summary ────────────────────────────────────────────────────
 @router.get("/summary")
-def summary(year: int | None = None, db: Session = Depends(get_db)):
-    year = year or local_today().year
-    goal = db.query(IncomeGoal).filter(IncomeGoal.year == year).first()
+def summary(period_id: int | None = None, db: Session = Depends(get_db)):
+    today = local_today()
+    period = _period_or_404(db, period_id) if period_id else current_period(db, today)
     streams = (
         db.query(IncomeStream)
         .options(selectinload(IncomeStream.rates))
@@ -87,13 +190,21 @@ def summary(year: int | None = None, db: Session = Depends(get_db)):
         )
         for s in streams
     ]
+    if period is None:
+        # No goal yet: still report streams so the setup screen can say what's missing.
+        start, end, target = dt.date(today.year, 1, 1), dt.date(today.year, 12, 31), 0.0
+    else:
+        start, end, target = period.start_date, period.end_date, period.target
     ledger = (
         db.query(IncomeDay.stream_id, IncomeDay.day, IncomeDay.units)
-        .filter(IncomeDay.day >= dt.date(year, 1, 1), IncomeDay.day < dt.date(year + 1, 1, 1))
+        .filter(IncomeDay.day >= start, IncomeDay.day <= end)
         .all()
     )
-    result = compute_summary(year, goal.target if goal else 0.0, infos, [tuple(row) for row in ledger], local_today())
-    result["has_goal"] = goal is not None
+    result = compute_summary(
+        start, end, target, infos, [tuple(row) for row in ledger], today, _days_off(db, start, end)
+    )
+    result["has_goal"] = period is not None
+    result["period"] = {"id": period.id, "name": period.name} if period else None
     return result
 
 

@@ -37,7 +37,7 @@ def test_summary_pace_and_rates():
         day += dt.timedelta(days=1)
     ledger.append((2, D(2026, 6, 15), 500.0))
 
-    s = compute_summary(2026, 100_000, [HOURLY, COMMISSION], ledger, today)
+    s = compute_summary(D(2026, 1, 1), D(2026, 12, 31), 100_000, [HOURLY, COMMISSION], ledger, today)
 
     per_workday = 100_000 / 261
     assert s["per_workday"] == round(per_workday, 2)
@@ -52,7 +52,7 @@ def test_summary_pace_and_rates():
     assert s["ahead_by"] == pytest.approx(expected_ytd - per_workday * elapsed, abs=0.01)
     assert s["workdays_remaining"] == 261 - elapsed
 
-    assert s["today"] == {"earned": 320.0, "target": round(per_workday, 2), "workday": True}
+    assert s["today"] == {"earned": 320.0, "target": round(per_workday, 2), "workday": True, "day_off": None}
     assert s["week"]["start"] == "2026-11-30"
     assert s["week"]["earned"] == 960.0  # Mon-Wed
     assert s["week"]["target"] == pytest.approx(per_workday * 5, abs=0.01)
@@ -68,14 +68,14 @@ def test_summary_pace_and_rates():
 
 def test_hours_without_a_rate_are_flagged_not_priced():
     no_rate = StreamInfo(id=1, name="TS", unit="hours", color=None, rates=())
-    s = compute_summary(2026, 1000, [no_rate], [(1, D(2026, 3, 2), 5.0)], D(2026, 3, 3))
+    s = compute_summary(D(2026, 1, 1), D(2026, 12, 31), 1000, [no_rate], [(1, D(2026, 3, 2), 5.0)], D(2026, 3, 3))
     assert s["ytd"] == 0
     assert s["streams"][0]["missing_rate"] is True
     assert s["streams"][0]["ytd_units"] == 5.0
 
 
-def test_past_year_clamps_today():
-    s = compute_summary(2025, 1000, [], [], D(2026, 3, 1))
+def test_past_period_clamps_today():
+    s = compute_summary(D(2025, 1, 1), D(2025, 12, 31), 1000, [], [], D(2026, 3, 1))
     assert s["date"] == "2025-12-31"
     assert s["workdays_remaining"] == 1
 
@@ -152,7 +152,8 @@ def test_income_end_to_end(fresh, monkeypatch):
 
     monkeypatch.setattr(income_sync, "fetch_odoo_daily", fake_odoo_daily)
 
-    assert client.put("/income/goals/2026", json={"target": 100000}).json() == {"target": 100000.0, "year": 2026}
+    period = client.post("/income/periods", json={"start_date": "2026-01-01", "end_date": "2026-12-31", "target": 100000}).json()
+    assert period["name"] == "2026" and period["workdays"] == 261
     conn_id = _odoo_connection()
     ts = client.post("/income/streams", json={
         "name": "Techsystech hourly", "kind": "odoo", "unit": "hours", "connection_id": conn_id,
@@ -215,7 +216,8 @@ def test_validation(fresh):
     assert client.post("/income/streams", json={
         "name": "x", "kind": "manual", "rates": [{"effective_from": "2026-01-01", "rate": 1}, {"effective_from": "2026-01-01", "rate": 2}],
     }).status_code == 422
-    assert client.put("/income/goals/2026", json={"target": 0}).status_code == 422
+    assert client.post("/income/periods", json={"start_date": "2026-01-01", "end_date": "2026-12-31", "target": 0}).status_code == 422
+    assert client.post("/income/periods", json={"start_date": "2026-12-01", "end_date": "2026-11-30", "target": 1}).status_code == 422
     gpi = client.post("/income/streams", json={"name": "GPI", "kind": "gpi", "active": False}).json()
     assert client.put(f"/income/streams/{gpi['id']}/days/2026-12-01", json={"units": 3}).status_code == 400
     assert client.get("/income/summary").json()["has_goal"] is False
@@ -236,7 +238,7 @@ def test_gpi_stream_sync_reads_each_month(fresh, monkeypatch):
 
     monkeypatch.setattr(gpi_fetcher, "month_by_day", fake_month)
     monkeypatch.setattr(gpi_fetcher, "today_eastern", lambda: D(2026, 12, 2))
-    client.put("/income/goals/2026", json={"target": 100000})
+    client.post("/income/periods", json={"start_date": "2026-01-01", "end_date": "2026-12-31", "target": 100000})
     stream = client.post("/income/streams", json={
         "name": "GPI", "kind": "gpi", "rates": [{"effective_from": "2026-01-01", "rate": 35}],
     }).json()
@@ -254,3 +256,90 @@ def test_colors_fill_free_slots_in_order(fresh):
     c = client.post("/income/streams", json={"name": "c", "kind": "manual", "unit": "currency"}).json()
     assert (a["color"], b["color"]) == ("#338ced", "#e76624")
     assert c["color"] == "#338ced"
+
+
+
+# ── Periods, days off, holidays ────────────────────────────────
+def test_twelve_month_period_with_holidays_spreads_target_over_remaining_workdays():
+    from questlog.services.holidays import us_federal_holidays_between
+
+    start, end = D(2026, 12, 1), D(2027, 11, 30)
+    off = dict(us_federal_holidays_between(start, end))
+    assert len(off) == 11
+    s = compute_summary(start, end, 100_000, [], [], D(2026, 12, 1), off)
+    workdays = workdays_between(start, end + dt.timedelta(days=1)) - 11  # all 11 fall on weekdays
+    assert s["workdays_total"] == workdays == 250
+    assert s["per_workday"] == round(100_000 / 250, 2)
+    assert s["days_off_count"] == 11
+    assert len(s["pace"]) == 365 and s["pace"][-1] == pytest.approx(100_000)
+    # Christmas has no target, and the pace curve stays flat across it
+    xmas = (D(2026, 12, 25) - start).days
+    assert s["pace"][xmas] == s["pace"][xmas - 1]
+
+
+def test_holiday_this_week_has_no_target():
+    off = {D(2026, 11, 26): "Thanksgiving Day", D(2026, 11, 27): "Day after Thanksgiving"}
+    s = compute_summary(D(2026, 1, 1), D(2026, 12, 31), 100_000, [], [], D(2026, 11, 25), off)
+    targets = {d["date"]: d["target"] for d in s["week"]["days"]}
+    assert targets["2026-11-26"] == 0 and targets["2026-11-27"] == 0
+    assert s["week"]["target"] == pytest.approx(s["per_workday"] * 3, abs=0.02)
+    assert [d["day_off"] for d in s["week"]["days"]][3] == "Thanksgiving Day"
+
+
+def test_us_federal_observed_dates():
+    from questlog.services.holidays import us_federal_holidays
+
+    h = dict(us_federal_holidays(2027))
+    assert h[D(2027, 6, 18)] == "Juneteenth"  # Sat Jun 19 -> Fri
+    assert h[D(2027, 7, 5)] == "Independence Day"  # Sun Jul 4 -> Mon
+    assert h[D(2027, 11, 25)] == "Thanksgiving Day"
+    # Jan 1 2028 is a Saturday, so it's observed on Fri Dec 31 2027
+    assert dict(us_federal_holidays(2028))[D(2027, 12, 31)] == "New Year's Day"
+
+
+def test_period_and_days_off_api(fresh):
+    p = client.post("/income/periods", json={"start_date": "2026-12-01", "end_date": "2027-11-30", "target": 100000}).json()
+    assert p["name"] == "Dec 2026 – Nov 2027"
+    assert p["workdays"] == 261
+
+    added = client.post("/income/days-off/us-federal", params={"start": "2026-12-01", "end": "2027-11-30"}).json()
+    assert len(added) == 11
+    assert client.post("/income/days-off/us-federal", params={"start": "2026-12-01", "end": "2027-11-30"}).json() == []
+    assert client.put("/income/days-off/2027-07-06", json={"label": "Vacation"}).json() == {"label": "Vacation", "day": "2027-07-06"}
+    assert client.delete("/income/days-off/2027-10-11").status_code == 200  # works Columbus Day
+    assert client.delete("/income/days-off/2027-10-11").status_code == 404
+
+    periods = client.get("/income/periods").json()
+    assert periods[0]["workdays"] == 261 - 11 and periods[0]["days_off"] == 11
+    assert periods[0]["per_workday"] == round(100000 / 250, 2)
+
+    s = client.get("/income/summary").json()  # today is 2026-12-02 in this fixture
+    assert s["period"] == {"id": p["id"], "name": "Dec 2026 – Nov 2027"}
+    assert s["start"] == "2026-12-01" and s["end"] == "2027-11-30"
+    assert s["days_off"]["2027-07-06"] == "Vacation" and "2027-10-11" not in s["days_off"]
+    assert s["workdays_elapsed"] == 1
+
+
+def test_summary_picks_period_containing_today(fresh):
+    old = client.post("/income/periods", json={"start_date": "2026-01-01", "end_date": "2026-12-31", "target": 50000}).json()
+    new = client.post("/income/periods", json={"start_date": "2026-12-01", "end_date": "2027-11-30", "target": 100000}).json()
+    assert client.get("/income/summary").json()["period"]["id"] == new["id"]
+    assert client.get("/income/summary", params={"period_id": old["id"]}).json()["target"] == 50000
+
+
+def test_migrates_calendar_goals_to_periods(tmp_path):
+    from sqlalchemy import create_engine, text
+
+    from questlog.database import init_db
+
+    engine_ = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with engine_.begin() as conn:
+        conn.execute(text("CREATE TABLE quests (id INTEGER PRIMARY KEY, title VARCHAR, status VARCHAR, xp_reward INTEGER, xp_awarded INTEGER, created_at DATETIME)"))
+        conn.execute(text("CREATE TABLE income_goals (id INTEGER PRIMARY KEY, year INTEGER UNIQUE NOT NULL, target FLOAT NOT NULL)"))
+        conn.execute(text("INSERT INTO income_goals (year, target) VALUES (2026, 100000)"))
+        conn.execute(text("CREATE TABLE schema_version (version INTEGER NOT NULL)"))
+        conn.execute(text("INSERT INTO schema_version VALUES (1)"))
+    init_db(engine_)
+    with engine_.connect() as conn:
+        rows = conn.execute(text("SELECT name, start_date, end_date, target FROM income_periods")).all()
+    assert rows == [("2026", "2026-01-01", "2026-12-31", 100000.0)]

@@ -175,12 +175,26 @@ class OdooConnection(Base):
 # as units × the rate in effect that day, so editing a rate re-prices history.
 
 
-class IncomeGoal(Base):
-    __tablename__ = "income_goals"
+class IncomePeriod(Base):
+    """An income target over a date range, e.g. $100,000 from 2026-12-01 to 2027-11-30."""
+
+    __tablename__ = "income_periods"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    year: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    start_date: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[dt.date] = mapped_column(Date, nullable=False)  # inclusive
     target: Mapped[float] = mapped_column(Float, nullable=False)
+
+
+class DayOff(Base):
+    """A holiday or vacation day: no target that day; its share moves to the other workdays."""
+
+    __tablename__ = "days_off"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[dt.date] = mapped_column(Date, unique=True, nullable=False)
+    label: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class IncomeStream(Base):
@@ -262,8 +276,22 @@ def _m1_quest_xp_awarded(conn: Connection) -> None:
     conn.execute(text("UPDATE quests SET xp_awarded = xp_reward WHERE status = 'completed'"))
 
 
+def _m2_income_goals_to_periods(conn: Connection) -> None:
+    # Calendar-year goals (income_goals) become date-range periods.
+    if not inspect(conn).has_table("income_goals"):
+        return
+    if conn.execute(text("SELECT COUNT(*) FROM income_periods")).scalar_one():
+        return
+    for year, target in conn.execute(text("SELECT year, target FROM income_goals")).all():
+        conn.execute(
+            text("INSERT INTO income_periods (name, start_date, end_date, target) VALUES (:n, :s, :e, :t)"),
+            {"n": str(year), "s": f"{year}-01-01", "e": f"{year}-12-31", "t": target},
+        )
+
+
 MIGRATIONS = [
     (1, _m1_quest_xp_awarded),
+    (2, _m2_income_goals_to_periods),
 ]
 LATEST_VERSION = MIGRATIONS[-1][0] if MIGRATIONS else 0
 

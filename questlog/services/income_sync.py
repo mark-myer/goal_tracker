@@ -5,7 +5,7 @@ import logging
 
 from sqlalchemy.orm import Session, selectinload
 
-from questlog.database import IncomeDay, IncomeGoal, IncomeStream, SessionLocal, utcnow
+from questlog.database import IncomeDay, IncomePeriod, IncomeStream, SessionLocal, utcnow
 from questlog.routers.events import broadcast_event
 from questlog.services import gpi_fetcher
 from questlog.services.income import TZ, local_today
@@ -57,10 +57,10 @@ def store_daily_units(db: Session, stream: IncomeStream, start: dt.date, end: dt
 
 
 def sync_range_for(db: Session) -> tuple[dt.date, dt.date]:
-    """Sync the whole year of every goal up to today (at least the current year)."""
+    """From the earliest goal period that has started (or Jan 1 of this year if none) to today."""
     today = local_today()
-    years = {today.year} | {year for (year,) in db.query(IncomeGoal.year).all() if year <= today.year}
-    return dt.date(min(years), 1, 1), today + dt.timedelta(days=1)
+    starts = [start for (start,) in db.query(IncomePeriod.start_date).all() if start <= today]
+    return min([*starts, dt.date(today.year, 1, 1)]), today + dt.timedelta(days=1)
 
 
 def sync_stream(db: Session, stream: IncomeStream) -> bool:

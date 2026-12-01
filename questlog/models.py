@@ -177,12 +177,36 @@ class UserStats(BaseModel):
 
 
 # ── Income tracking ────────────────────────────────────────────
-class IncomeGoalIn(BaseModel):
+class IncomePeriodIn(BaseModel):
+    name: str = Field(default="", max_length=80)
+    start_date: dt.date
+    end_date: dt.date  # inclusive
     target: float = Field(gt=0)
 
+    @model_validator(mode="after")
+    def _check(self):
+        if self.end_date < self.start_date:
+            raise ValueError("end_date must be on or after start_date")
+        if (self.end_date - self.start_date).days > 3 * 366:
+            raise ValueError("A goal period can be at most three years long")
+        return self
 
-class IncomeGoalOut(IncomeGoalIn):
-    year: int
+
+class IncomePeriodOut(IncomePeriodIn):
+    id: int
+    workdays: int = 0
+    per_workday: float = 0.0
+    days_off: int = 0
+
+    model_config = {"from_attributes": True}
+
+
+class DayOffIn(BaseModel):
+    label: str = Field(default="Day off", min_length=1, max_length=80)
+
+
+class DayOffOut(DayOffIn):
+    day: dt.date
 
     model_config = {"from_attributes": True}
 
