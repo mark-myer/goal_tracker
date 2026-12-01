@@ -5,6 +5,7 @@ from questlog import models as schemas
 from questlog.database import Metric, Quest, get_db
 from questlog.routers.metrics import create_metric_internal
 from questlog.services.poller import schedule_metric, unschedule_metric
+from questlog.services.streak import weekly_streak
 from questlog.services.progress import (
     ensure_user,
     level_info,
@@ -116,5 +117,5 @@ def get_user_stats(db: Session = Depends(get_db)):
         level=level,
         level_floor_xp=level_floor_xp,
         next_level_xp=next_level_xp,
-        streak=0,
+        streak=weekly_streak(db),
     )
