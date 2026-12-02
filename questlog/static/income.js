@@ -620,6 +620,25 @@ function fmtUnits(st, units) {
   return st.unit === 'hours' ? hrs(units) : usd(units, true);
 }
 
+// Start / Stop / Span cells. Span is flagged when it disagrees with the hours
+// logged by more than 6 minutes — worth a look when reviewing timesheets.
+const clock = (iso) => iso ? iso.slice(11, 16) : '';
+function timeCells(st, r) {
+  const startCell = h('td', { class: 'num' }, r.start ? clock(r.start) : '—');
+  let stopText = '—';
+  if (r.end) stopText = clock(r.end) + (r.start && r.end.slice(0, 10) !== r.start.slice(0, 10) ? ' +1d' : '');
+  else if (r.open) stopText = st.kind === 'gpi' ? 'still clocked in' : 'running';
+  const stopCell = h('td', { class: 'num' }, stopText);
+  let spanCell = h('td', { class: 'num' }, '');
+  if (r.start && r.end) {
+    const span = (new Date(r.end) - new Date(r.start)) / 3600000;
+    const off = st.unit === 'hours' && Math.abs(span - r.units) > 0.1;
+    spanCell = h('td', { class: `num${off ? ' inc-warn' : ''}`, title: off ? `Logged ${hrs(r.units)} but start→stop spans ${hrs(span)}` : '' },
+      `${off ? '⚠ ' : ''}${hrs(span)}`);
+  }
+  return [startCell, stopCell, spanCell];
+}
+
 function renderRecordSection(st) {
   const section = h('section', { class: 'rec-section' });
   const head = h('div', { class: 'rec-section-head' },
@@ -640,6 +659,11 @@ function renderRecordSection(st) {
   }
   if (st.truncated) section.append(h('p', { class: 'inc-note' }, 'Showing the newest 2,000 records; pick a shorter range to see all.'));
   if (!st.records.length) { section.append(h('p', { class: 'inc-note' }, 'No records in this range.')); return section; }
+  if (st.has_times) {
+    const mismatched = st.records.filter(r => r.start && r.end && st.unit === 'hours'
+      && Math.abs((new Date(r.end) - new Date(r.start)) / 3600000 - r.units) > 0.1).length;
+    if (mismatched) section.append(h('p', { class: 'inc-note' }, `⚠ ${mismatched} record${mismatched === 1 ? '' : 's'} where the hours logged differ from start→stop.`));
+  }
 
   // Group-by summary: makes it quick to spot records that shouldn't count
   // (another employee's timesheets, an internal project, …).
@@ -676,9 +700,11 @@ function renderRecordSection(st) {
   section.append(summary);
 
   const cols = st.columns;
+  const times = st.has_times;
   const table = h('table', { class: 'inc-table rec-table' },
     h('thead', {}, h('tr', {},
       h('th', {}, 'Date'),
+      ...(times ? [h('th', {}, 'Start'), h('th', {}, 'Stop'), h('th', { class: 'num', title: 'Stop minus start' }, 'Span')] : []),
       h('th', { class: 'num' }, st.value_label || 'Units'),
       st.unit === 'hours' ? h('th', { class: 'num' }, 'Rate') : null,
       h('th', { class: 'num' }, 'Amount'),
@@ -686,6 +712,7 @@ function renderRecordSection(st) {
       h('th', {}))),
     h('tbody', {}, ...st.records.map(r => h('tr', {},
       h('td', { style: 'white-space:nowrap' }, dayLabel(r.day, { weekday: 'short', month: 'short', day: 'numeric' })),
+      ...(times ? timeCells(st, r) : []),
       h('td', { class: 'num' }, st.unit === 'hours' ? hrs(r.units) : usd(r.units, true)),
       st.unit === 'hours' ? h('td', { class: 'num' }, r.rate != null ? `${usd(r.rate, r.rate % 1 !== 0)}/h` : h('span', { class: 'inc-warn' }, 'no rate')) : null,
       h('td', { class: 'num' }, r.amount != null ? usd(r.amount, true) : '—'),

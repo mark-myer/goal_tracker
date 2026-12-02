@@ -125,10 +125,11 @@ def test_gpi_punches(setup, monkeypatch):
     } if m == D(2026, 12, 1) else {"by_day": {}, "punches": []})
     gpi = client.post("/income/streams", json={"name": "GPI", "kind": "gpi", "rates": [{"effective_from": "2026-01-01", "rate": 35}]}).json()
     s = client.get("/income/records", params={"start": "2026-12-01", "end": "2026-12-02", "stream_id": gpi["id"]}).json()["streams"][0]
-    assert [r["details"] for r in s["records"]] == [
-        {"in": "08:00", "out": "still clocked in", "work_type": "Remote"},
-        {"in": "07:58", "out": "16:41", "work_type": "In Office"},
+    assert [(r["start"], r["end"], r["open"], r["details"]) for r in s["records"]] == [
+        ("2026-12-02T08:00", None, True, {"work_type": "Remote"}),
+        ("2026-12-01T07:58", "2026-12-01T16:41", False, {"work_type": "In Office"}),
     ]
+    assert s["has_times"] is True
     assert s["total_amount"] == pytest.approx(10.72 * 35)
 
 
@@ -136,3 +137,66 @@ def test_range_validation(setup):
     assert client.get("/income/records", params={"start": "2026-12-02", "end": "2026-12-01"}).status_code == 400
     assert client.get("/income/records", params={"start": "2025-01-01", "end": "2026-12-01"}).status_code == 400
     assert client.get("/income/records", params={"start": "2026-12-01", "end": "2026-12-01", "stream_id": 999}).status_code == 404
+
+
+def _times_setup(monkeypatch, start_type, rows):
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+
+    class Fake(FakeOdoo):
+        def execute_kw(self, db, uid, key, model, method, args, kwargs=None):
+            if method == "fields_get":
+                meta = super().execute_kw(db, uid, key, model, method, args, kwargs)
+                meta["start_time"] = {"type": start_type, "string": "Start Time"}
+                meta["stop_time"] = {"type": start_type, "string": "Stop Time"}
+                return meta
+            return super().execute_kw(db, uid, key, model, method, args, kwargs)
+
+    fake = Fake(rows)
+    monkeypatch.setattr(odoo_fetcher, "_auth", lambda c: (7, "k", None, fake))
+    monkeypatch.setattr(income_sync, "local_today", lambda: D(2026, 12, 2))
+    conn = client.post("/odoo/connections", json={"name": "TS", "url": "https://odoo.example", "db": "db", "user": "u", "api_key": "k"}).json()["id"]
+    stream = client.post("/income/streams", json={
+        "name": "TS", "kind": "odoo", "unit": "hours", "connection_id": conn, "odoo_model": "account.analytic.line",
+        "odoo_date_field": "date", "odoo_value_field": "unit_amount", "rates": [{"effective_from": "2026-01-01", "rate": 50}],
+    }).json()
+    r = client.get("/income/records", params={"start": "2026-12-01", "end": "2026-12-02", "stream_id": stream["id"]}).json()
+    return r["streams"][0], fake
+
+
+def _row(id_, day, hours, start, stop):
+    return {"id": id_, "date": day, "unit_amount": hours, "name": "x", "project_id": [5, "Acme"],
+            "employee_id": [1, "Marcus"], "user_id": [7, "Marcus"], "start_time": start, "stop_time": stop}
+
+
+def test_odoo_datetime_start_stop_become_local_times(monkeypatch):
+    s, fake = _times_setup(monkeypatch, "datetime", [
+        _row(1, "2026-12-01", 2.0, "2026-12-01 14:00:00", "2026-12-01 16:00:00"),  # 09:00–11:00 Eastern
+        _row(2, "2026-12-01", 1.0, "2026-12-01 13:00:00", "2026-12-01 14:00:00"),  # 08:00–09:00
+        _row(3, "2026-12-02", 1.5, "2026-12-02 15:30:00", False),                    # timer still running
+    ])
+    assert s["has_times"] is True
+    assert [(r["id"], r["start"], r["end"], r["open"]) for r in s["records"]] == [
+        (3, "2026-12-02T10:30", None, True),
+        (2, "2026-12-01T08:00", "2026-12-01T09:00", False),  # same day: chronological
+        (1, "2026-12-01T09:00", "2026-12-01T11:00", False),
+    ]
+    fields = [c for c in fake.calls if c[0] == "search_read"][-1][2]["fields"]
+    assert "start_time" in fields and "stop_time" in fields
+    assert all("start_time" not in c["key"] for c in s["columns"])
+
+
+def test_odoo_float_time_start_stop(monkeypatch):
+    s, _ = _times_setup(monkeypatch, "float", [
+        _row(1, "2026-12-01", 2.5, 9.5, 12.0),
+        _row(2, "2026-12-01", 2.0, 23.0, 1.0),  # past midnight
+    ])
+    times = {r["id"]: (r["start"], r["end"]) for r in s["records"]}
+    assert times[1] == ("2026-12-01T09:30", "2026-12-01T12:00")
+    assert times[2] == ("2026-12-01T23:00", "2026-12-02T01:00")
+
+
+def test_models_without_times_say_so(setup):
+    _, stream = setup
+    s = client.get("/income/records", params={"start": "2026-12-01", "end": "2026-12-01", "stream_id": stream["id"]}).json()["streams"][0]
+    assert s["has_times"] is False and all(r["start"] is None for r in s["records"])

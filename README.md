@@ -110,6 +110,9 @@ Click any amount, day, bar, week or month on the dashboard to see the records be
 Odoo records (with description, project, task, employee and user, and a link to open each in
 Odoo), GPI punches, or manual entries. Each is priced at the rate in effect that day, and you
 can group totals by employee, user or project to spot records that shouldn't count. If the
+Odoo model has `start_time` / `stop_time` fields (datetime, float time such as `9.5` = 09:30,
+or `"HH:MM"` text), the panel shows Start, Stop and Span, and flags records whose logged hours
+differ from stop − start. GPI punches show clock-in and clock-out the same way. If the
 source has changed since the last sync, the panel says so.
 
 The dashboard shows progress against target and pace (ahead or behind, in dollars and

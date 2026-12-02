@@ -206,6 +206,10 @@ DETAIL_FIELD_CANDIDATES = (
     "product_id", "order_id", "move_id", "invoice_id", "ref", "state",
 )
 MAX_DETAIL_FIELDS = 6
+# Optional start/stop fields (e.g. custom timesheet fields). When present they
+# become each record's local start/end, the same shape as GPI punches.
+START_FIELD, STOP_FIELD = "start_time", "stop_time"
+TIME_FIELD_TYPES = ("datetime", "float", "char")
 
 
 def _search_period(
@@ -248,6 +252,7 @@ def _search_period(
     fields = [date_field, value_field]
     if detail_fields:
         fields += [f for f in DETAIL_FIELD_CANDIDATES if f in meta and f not in fields][:MAX_DETAIL_FIELDS]
+        fields += [f for f in (START_FIELD, STOP_FIELD) if meta.get(f, {}).get("type") in TIME_FIELD_TYPES]
     options = {"fields": fields, "limit": limit}
     if detail_fields:
         options["order"] = f"{date_field} desc, id desc"
@@ -301,6 +306,27 @@ def _display(value):
     return value
 
 
+def _local_time(value, field_type: str, day: dt.date, tz: ZoneInfo) -> dt.datetime | None:
+    """A start/stop value as a naive local datetime.
+
+    datetime: Odoo stores UTC ("YYYY-MM-DD HH:MM:SS"); float: hours after
+    midnight on the record's day (Odoo's float_time, 9.5 = 09:30); char: "HH:MM".
+    """
+    if value in (None, False, ""):
+        return None
+    try:
+        if field_type == "datetime":
+            utc = dt.datetime.strptime(str(value)[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=dt.timezone.utc)
+            return utc.astimezone(tz).replace(tzinfo=None)
+        if field_type == "float":
+            minutes = round(float(value) * 60)
+            return dt.datetime.combine(day, dt.time()) + dt.timedelta(minutes=minutes)
+        hours, minutes = str(value).strip().split(":")[:2]
+        return dt.datetime.combine(day, dt.time(int(hours), int(minutes)))
+    except (ValueError, TypeError):
+        return None
+
+
 def fetch_odoo_records(
     connection: OdooConnection,
     model: str,
@@ -320,7 +346,21 @@ def fetch_odoo_records(
     records = records[:limit]
     detail_fields = [f for f in DETAIL_FIELD_CANDIDATES if f in meta and f not in (date_field, value_field)][:MAX_DETAIL_FIELDS]
     base = connection.url.rstrip("/")
+    start_type = meta.get(START_FIELD, {}).get("type")
+    stop_type = meta.get(STOP_FIELD, {}).get("type")
+
+    def span(r: dict) -> tuple[str | None, str | None]:
+        begin = _local_time(r.get(START_FIELD), start_type, r["_day"], tz) if start_type in TIME_FIELD_TYPES else None
+        finish = _local_time(r.get(STOP_FIELD), stop_type, r["_day"], tz) if stop_type in TIME_FIELD_TYPES else None
+        if begin and finish and finish < begin and stop_type != "datetime":
+            finish += dt.timedelta(days=1)  # time-of-day stop past midnight
+        return (
+            begin.isoformat(timespec="minutes") if begin else None,
+            finish.isoformat(timespec="minutes") if finish else None,
+        )
+
     return {
+        "has_times": start_type in TIME_FIELD_TYPES or stop_type in TIME_FIELD_TYPES,
         "columns": [{"key": f, "label": meta[f].get("string") or f} for f in detail_fields],
         "value_label": meta[value_field].get("string") or value_field,
         "truncated": truncated,
@@ -330,8 +370,12 @@ def fetch_odoo_records(
                 "day": r["_day"],
                 "units": float(r.get(value_field) or 0.0),
                 "details": {f: _display(r.get(f)) for f in detail_fields},
+                "start": begin,
+                "end": finish,
+                "open": bool(begin) and not finish,
                 "url": f"{base}/web#id={r.get('id')}&model={model}&view_type=form" if r.get("id") else None,
             }
             for r in records
+            for begin, finish in [span(r)]
         ],
     }

@@ -20,10 +20,6 @@ def stream_info(stream: IncomeStream) -> StreamInfo:
     )
 
 
-def _fmt_time(value: str | None) -> str:
-    return value[11:16] if value else ""
-
-
 def _source_records(db: Session, stream: IncomeStream, start: dt.date, end: dt.date) -> dict:
     if stream.kind == "odoo":
         if not (stream.connection and stream.odoo_model and stream.odoo_date_field and stream.odoo_value_field):
@@ -42,18 +38,18 @@ def _source_records(db: Session, stream: IncomeStream, start: dt.date, end: dt.d
         return {
             "source": "GPI time clock punches",
             "value_label": "Hours",
-            "columns": [{"key": "in", "label": "Clock in"}, {"key": "out", "label": "Clock out"}, {"key": "work_type", "label": "Type"}],
+            "has_times": True,
+            "columns": [{"key": "work_type", "label": "Type"}],
             "truncated": False,
             "records": [
                 {
                     "id": None,
                     "day": p["day"],
                     "units": float(p.get("hours") or 0.0),
-                    "details": {
-                        "in": _fmt_time(p.get("in")),
-                        "out": _fmt_time(p.get("out")) or "still clocked in",
-                        "work_type": p.get("work_type") or "",
-                    },
+                    "details": {"work_type": p.get("work_type") or ""},
+                    "start": p.get("in"),
+                    "end": p.get("out"),
+                    "open": bool(p.get("open")),
                     "url": None,
                 }
                 for p in punches
@@ -70,7 +66,8 @@ def _source_records(db: Session, stream: IncomeStream, start: dt.date, end: dt.d
         "value_label": "Hours" if stream.unit == "hours" else "Amount",
         "columns": [],
         "truncated": False,
-        "records": [{"id": None, "day": r.day, "units": r.units, "details": {}, "url": None} for r in rows],
+        "has_times": False,
+        "records": [{"id": None, "day": r.day, "units": r.units, "details": {}, "start": None, "end": None, "open": False, "url": None} for r in rows],
     }
 
 
@@ -85,7 +82,7 @@ def stream_records(db: Session, stream: IncomeStream, start: dt.date, end: dt.da
     out = {
         "stream_id": stream.id, "name": stream.name, "kind": stream.kind, "unit": stream.unit, "color": stream.color,
         "synced_units": round(float(synced_units), 4), "records": [], "columns": [], "truncated": False,
-        "total_units": 0.0, "total_amount": 0.0, "error": None, "source": None, "value_label": None,
+        "total_units": 0.0, "total_amount": 0.0, "error": None, "source": None, "value_label": None, "has_times": False,
     }
     try:
         result = _source_records(db, stream, start, end)
@@ -101,12 +98,16 @@ def stream_records(db: Session, stream: IncomeStream, start: dt.date, end: dt.da
         total_units += r["units"]
         total_amount += amount or 0.0
         records.append({**r, "day": r["day"].isoformat(), "rate": rate, "amount": round(amount, 2) if amount is not None else None})
+    # Newest day first; within a day, in the order the work happened.
+    records.sort(key=lambda r: r["start"] or "")
+    records.sort(key=lambda r: r["day"], reverse=True)
     out.update(
         records=records,
         columns=result["columns"],
         truncated=result["truncated"],
         source=result["source"],
         value_label=result["value_label"],
+        has_times=result.get("has_times", False),
         total_units=round(total_units, 4),
         total_amount=round(total_amount, 2),
     )
