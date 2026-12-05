@@ -149,6 +149,33 @@ QUESTLOG_AI_EFFORT=medium   # low | medium | high
 Each question is billed to that API key. The data block is prompt-cached, so follow-ups on the
 same range cost less. Nothing is sent until you ask a question.
 
+### Claude connector (ask Claude about QuestLog from claude.ai)
+
+QuestLog can act as a remote MCP server, so Claude (claude.ai, the desktop and mobile apps)
+can read your income progress and work sessions. Questions asked this way count against your
+Claude plan instead of an API key.
+
+1. Set the address QuestLog is reachable at in `.env` and restart:
+   ```
+   QUESTLOG_PUBLIC_URL=https://questlog.example.com
+   ```
+   Without it the connector is off and none of its routes exist.
+2. In Claude, open **Settings → Connectors → Add custom connector** and enter
+   `https://questlog.example.com/mcp`.
+3. Claude opens a QuestLog page asking for your **QuestLog password**. Enter it and choose
+   **Allow access**.
+
+Claude then has three read-only tools: income goal progress, a daily work summary (exact
+per-day start/stop, span, gaps, overlaps and logging mismatches) and the individual work
+sessions. Ask things like "How consistent were my start times this month?" in any chat.
+
+Security: sign-in is OAuth with PKCE, run by the MCP Python SDK. Tokens are stored only as
+hashes. Access tokens last an hour and refresh tokens 90 days, rotating on use. **Changing
+`QUESTLOG_PASSWORD` disconnects every connector.** The rest of QuestLog still requires the
+normal login; the connector's routes (`/mcp`, `/.well-known/*`, `/authorize`, `/token`,
+`/register`, `/revoke`, `/connect`) do their own authentication. If something in front of
+QuestLog (e.g. Cloudflare Access) blocks those paths, Claude can't connect.
+
 ### Grace Press hours and earnings (GPI source)
 
 With `GPI_API_URL` and `GPI_API_TOKEN` set, metrics can use the **Grace Press hours (GPI)**

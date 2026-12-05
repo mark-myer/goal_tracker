@@ -280,6 +280,25 @@ class WorkSession(Base):
     stream: Mapped[IncomeStream] = relationship(back_populates="sessions")
 
 
+class ConnectorGrant(Base):
+    """OAuth state for the Claude connector: registered clients, pending sign-ins, codes and tokens.
+
+    Secrets (codes, tokens) are stored only as SHA-256 hashes; `key` holds the
+    hash, or the client_id for kind="client".
+    """
+
+    __tablename__ = "connector_grants"
+    __table_args__ = (UniqueConstraint("kind", "key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String, nullable=False)  # client | pending | code | access | refresh
+    key: Mapped[str] = mapped_column(String, nullable=False)
+    client_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    expires_at: Mapped[float | None] = mapped_column(Float)  # unix time
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+
+
 class User(Base):
     __tablename__ = "users"
 

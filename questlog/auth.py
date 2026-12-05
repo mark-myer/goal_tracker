@@ -36,6 +36,8 @@ MAX_FAILURES = 10
 FAILURE_WINDOW_SEC = 15 * 60
 
 PUBLIC_PATHS = {"/login", "/health", "/favicon.ico", "/static/style.css"}
+# Paths that do their own authentication (the Claude connector's OAuth and MCP endpoints).
+PUBLIC_PREFIXES: list[str] = []
 WEBHOOK_PREFIX = "/webhook/"
 
 _secrets: dict[str, str] = {}
@@ -80,6 +82,11 @@ def _signing_key() -> bytes:
     return hashlib.sha256(f"{_secret('QUESTLOG_SESSION_SECRET')}:{password()}".encode()).digest()
 
 
+def credential_epoch() -> str:
+    """Changes whenever the password or session secret changes; tokens tied to it then stop working."""
+    return hashlib.sha256(_signing_key()).hexdigest()[:16]
+
+
 def _equal(a: str, b: str) -> bool:
     return hmac.compare_digest(hashlib.sha256(a.encode()).digest(), hashlib.sha256(b.encode()).digest())
 
@@ -103,7 +110,7 @@ def valid_session_token(token: str | None) -> bool:
     return expires.isdigit() and int(expires) > time.time()
 
 
-def _has_session(request: Request) -> bool:
+def has_session(request: Request) -> bool:
     return valid_session_token(request.cookies.get(COOKIE_NAME))
 
 
@@ -144,7 +151,8 @@ class AuthMiddleware:
         path = scope["path"]
         if (
             path in PUBLIC_PATHS
-            or _has_session(request)
+            or any(path == p or path.startswith(p + "/") for p in PUBLIC_PREFIXES)
+            or has_session(request)
             or (path.startswith(WEBHOOK_PREFIX) and _has_webhook_token(request))
         ):
             await self.app(scope, receive, send)
@@ -186,9 +194,26 @@ def _login_page(next_path: str, error: str | None = None, status_code: int = 200
 
 
 async def login_form(request: Request) -> Response:
-    if _has_session(request):
+    if has_session(request):
         return RedirectResponse(_safe_next(request.query_params.get("next")), status_code=303)
     return _login_page(_safe_next(request.query_params.get("next")))
+
+
+async def check_password(request: Request, submitted: str) -> tuple[str | None, int]:
+    """Check a submitted password with per-IP rate limiting. Returns (error, status) or (None, 200)."""
+    client = _client_id(request)
+    attempts = _failures[client]
+    now = time.monotonic()
+    while attempts and now - attempts[0] > FAILURE_WINDOW_SEC:
+        attempts.popleft()
+    if len(attempts) >= MAX_FAILURES:
+        return "Too many failed attempts. Try again later.", 429
+    if not _equal(submitted, password()):
+        attempts.append(now)
+        await asyncio.sleep(1)
+        return "Incorrect password.", 401
+    attempts.clear()
+    return None, 200
 
 
 async def login_submit(request: Request) -> Response:
@@ -196,20 +221,10 @@ async def login_submit(request: Request) -> Response:
     submitted = form.get("password", [""])[0]
     next_path = _safe_next(form.get("next", ["/"])[0])
 
-    client = _client_id(request)
-    attempts = _failures[client]
-    now = time.monotonic()
-    while attempts and now - attempts[0] > FAILURE_WINDOW_SEC:
-        attempts.popleft()
-    if len(attempts) >= MAX_FAILURES:
-        return _login_page(next_path, "Too many failed attempts. Try again later.", status_code=429)
+    error, status = await check_password(request, submitted)
+    if error:
+        return _login_page(next_path, error, status_code=status)
 
-    if not _equal(submitted, password()):
-        attempts.append(now)
-        await asyncio.sleep(1)
-        return _login_page(next_path, "Incorrect password.", status_code=401)
-
-    attempts.clear()
     response = RedirectResponse(next_path, status_code=303)
     response.set_cookie(
         COOKIE_NAME,

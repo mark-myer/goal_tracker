@@ -8,7 +8,7 @@ load_dotenv(override=False)
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
-from questlog import auth
+from questlog import auth, connector
 from questlog.assets import page
 from questlog.database import init_db
 from questlog.routers import events, gpi, habits, income, metrics, odoo, quests
@@ -21,7 +21,12 @@ async def lifespan(_app: FastAPI):
     auth.ensure_secrets()
     events.set_event_loop(asyncio.get_running_loop())
     start_scheduler()
-    yield
+    manager = connector.session_manager()
+    if manager:
+        async with manager.run():
+            yield
+    else:
+        yield
     stop_scheduler()
 
 
@@ -39,6 +44,7 @@ app.include_router(gpi.router)
 app.include_router(income.router)
 app.include_router(habits.router)
 app.include_router(events.router)
+app.include_router(connector.router)
 
 app.mount("/static", StaticFiles(directory="questlog/static"), name="static")
 
@@ -92,3 +98,9 @@ def favicon():
 @app.get("/health")
 def health():
     return {"app": "QuestLog", "status": "ok"}
+
+
+# Claude connector (MCP + OAuth). Mounted last so every route above takes precedence.
+_connector_app = connector.build()
+if _connector_app is not None:
+    app.mount("/", _connector_app)
