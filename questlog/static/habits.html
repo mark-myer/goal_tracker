@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QuestLog — Work Habits</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-icon">⚔️</span>
+          <span class="brand-name">QuestLog</span>
+        </div>
+        <div class="adventurer-card">
+          <div class="adv-avatar">🧙</div>
+          <div class="adv-name">Adventurer</div>
+          <div class="adv-level">Level <span id="sideLevel">—</span></div>
+          <div class="xp-track"><div class="xp-fill" id="sideXpBar" style="width:0%"></div></div>
+          <div class="adv-xp"><span id="sideXp">—</span> XP</div>
+          <div class="adv-streak">🔥 <span id="sideStreak">0</span> week streak</div>
+        </div>
+        <nav class="sidebar-nav">
+          <a href="/" class="nav-link">💰 Income</a>
+          <a href="/habits" class="nav-link active">🕒 Work Habits</a>
+          <a href="/board" class="nav-link">🗺️ Quest Board</a>
+          <a href="/new-quest" class="nav-link">➕ New Quest</a>
+          <a href="/income-settings" class="nav-link">⚙️ Income Setup</a>
+          <a href="/odoo-settings" class="nav-link">🔗 Odoo Settings</a>
+          <a href="/logout" class="nav-link">🚪 Sign out</a>
+        </nav>
+      </aside>
+
+      <main class="main-content income-page habits-page">
+        <div class="page-header">
+          <div>
+            <h1>Work Habits</h1>
+            <p id="habSubtitle">Loading…</p>
+          </div>
+          <div class="header-actions hab-range" role="group" aria-label="Date range">
+            <button class="btn secondary sm" data-days="7">7 days</button>
+            <button class="btn secondary sm" data-days="14">14 days</button>
+            <button class="btn secondary sm" data-days="28">4 weeks</button>
+            <button class="btn secondary sm" data-days="91">13 weeks</button>
+          </div>
+        </div>
+
+        <div id="habEmpty" class="panel inc-setup" hidden>
+          <h2>No work sessions in this range yet</h2>
+          <p>QuestLog saves each GPI punch and Techsystech timesheet line when it syncs. Sync from the
+            <a href="/">Income</a> page, or pick a longer range.</p>
+        </div>
+
+        <div class="inc-tiles hab-tiles" id="habTiles" hidden></div>
+
+        <div class="hab-grid">
+          <div class="hab-main" id="habBody" hidden>
+
+            <section class="panel inc-chart-card" aria-labelledby="tlTitle">
+              <div class="inc-card-head">
+                <h2 id="tlTitle">Day by day</h2>
+                <div class="inc-legend" id="tlLegend"></div>
+              </div>
+              <p class="inc-note hab-lead">Each bar is a punch or timesheet line, and each job has its own lane. Bars at the same time in both lanes are overlaps.</p>
+              <div id="timeline" class="hab-timeline"></div>
+              <p class="inc-note" id="tlNote"></p>
+            </section>
+
+            <section class="panel inc-chart-card" aria-labelledby="dayTitle">
+              <div class="inc-card-head"><h2 id="dayTitle">Daily summary</h2></div>
+              <div id="dayTable"></div>
+            </section>
+          </div>
+
+          <aside class="panel hab-ask" aria-labelledby="askTitle">
+            <div class="hab-ask-head">
+              <h2 id="askTitle">✨ Ask about my work habits</h2>
+              <button class="btn ghost sm" id="askReset" hidden>New conversation</button>
+            </div>
+            <p class="inc-note" id="askScope"></p>
+            <div id="askSetup" class="hab-setup" hidden>
+              <p>To turn this on, add an Anthropic API key to the server's <code>.env</code> and restart the service:</p>
+              <pre>ANTHROPIC_API_KEY=sk-ant-…</pre>
+              <p class="inc-note">Your work sessions for the selected range are sent to the Claude API when you ask a question.</p>
+            </div>
+            <div id="askLog" class="hab-log" aria-live="polite"></div>
+            <div class="hab-chips" id="askChips"></div>
+            <form id="askForm" class="hab-form">
+              <textarea id="askInput" rows="3" placeholder="Ask about your start times, long days, overlaps between jobs…" aria-label="Question"></textarea>
+              <button class="btn primary" id="askSend" type="submit">Ask</button>
+            </form>
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <script src="/static/app.js"></script>
+    <script src="/static/habits.js"></script>
+  </body>
+</html>

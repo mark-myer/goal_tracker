@@ -128,6 +128,27 @@ workdays), the projected total by the goal's end, what's needed per remaining wo
 today / this week / this month against target, and charts by day, week and over the whole
 goal. Days off are marked on the calendar.
 
+### Work habits page and AI panel
+
+**Work Habits** (`/habits`) shows the saved work sessions for the last 7 days to 13 weeks:
+hours per job, typical start and finish, long days, weekend and day-off work, overlaps between
+the jobs, and timesheets whose logged hours differ from start–stop. A day-by-day timeline
+draws each punch and timesheet line, and a table lists the same numbers.
+
+The **Ask about my work habits** panel sends that range's daily summary and work blocks to the
+Claude API and streams the answer; follow-up questions keep the conversation. To turn it on,
+add a key from the [Claude Console](https://platform.claude.com/) to `.env` and restart:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+# optional
+QUESTLOG_AI_MODEL=claude-opus-5-5
+QUESTLOG_AI_EFFORT=medium   # low | medium | high
+```
+
+Each question is billed to that API key. The data block is prompt-cached, so follow-ups on the
+same range cost less. Nothing is sent until you ask a question.
+
 ### Grace Press hours and earnings (GPI source)
 
 With `GPI_API_URL` and `GPI_API_TOKEN` set, metrics can use the **Grace Press hours (GPI)**

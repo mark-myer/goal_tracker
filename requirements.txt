@@ -7,3 +7,4 @@ cryptography
 httpx
 python-dotenv
 pytest
+anthropic

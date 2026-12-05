@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from questlog import auth
 from questlog.assets import page
 from questlog.database import init_db
-from questlog.routers import events, gpi, income, metrics, odoo, quests
+from questlog.routers import events, gpi, habits, income, metrics, odoo, quests
 from questlog.services.poller import start_scheduler, stop_scheduler
 
 
@@ -37,6 +37,7 @@ app.include_router(metrics.router)
 app.include_router(odoo.router)
 app.include_router(gpi.router)
 app.include_router(income.router)
+app.include_router(habits.router)
 app.include_router(events.router)
 
 app.mount("/static", StaticFiles(directory="questlog/static"), name="static")
@@ -45,6 +46,11 @@ app.mount("/static", StaticFiles(directory="questlog/static"), name="static")
 @app.get("/")
 def income_page():
     return page("income.html")
+
+
+@app.get("/habits")
+def habits_page():
+    return page("habits.html")
 
 
 @app.get("/board")
