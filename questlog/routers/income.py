@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, selectinload
 
 from questlog import models as schemas
-from questlog.database import DayOff, IncomeDay, IncomePeriod, IncomeRate, IncomeStream, OdooConnection, get_db
+from questlog.database import DayOff, IncomeDay, IncomePeriod, IncomeRate, IncomeStream, OdooConnection, WorkSession, get_db
 from questlog.services.holidays import us_federal_holidays_between
 from questlog.services.income import StreamInfo, Workdays, compute_summary, local_today
 from questlog.services.income_records import stream_records
@@ -231,6 +231,46 @@ def income_records(start: dt.date, end: dt.date, stream_id: int | None = None, d
         "start": start.isoformat(),
         "end": end.isoformat(),
         "streams": [stream_records(db, s, start, stop) for s in streams],
+    }
+
+
+# ── Work sessions ──────────────────────────────────────────────
+@router.get("/sessions")
+def work_sessions(start: dt.date, end: dt.date, stream_id: int | None = None, db: Session = Depends(get_db)):
+    """Saved work blocks (GPI punches, timesheet lines) for days start..end inclusive, in time order.
+
+    These come from the last sync, not the live source, so history stays
+    available when a source is offline. start/end are local wall-clock times.
+    """
+    if end < start or (end - start).days > 400:
+        raise HTTPException(status_code=400, detail="Pick a range of at most 400 days")
+    query = (
+        db.query(WorkSession, IncomeStream.name)
+        .join(IncomeStream, WorkSession.stream_id == IncomeStream.id)
+        .filter(WorkSession.day >= start, WorkSession.day <= end)
+    )
+    if stream_id is not None:
+        query = query.filter(WorkSession.stream_id == stream_id)
+    rows = query.all()
+    rows.sort(key=lambda row: (row[0].day, row[0].start or dt.datetime.combine(row[0].day, dt.time()), row[0].id))
+
+    def iso(value: dt.datetime | None) -> str | None:
+        return value.isoformat(timespec="minutes") if value else None
+
+    sessions = [
+        {
+            "id": ws.id, "stream_id": ws.stream_id, "stream": name, "day": ws.day.isoformat(),
+            "start": iso(ws.start), "end": iso(ws.end), "hours": ws.hours, "open": ws.open,
+            "project": ws.project, "task": ws.task, "description": ws.description,
+            "source_ref": ws.source_ref, "url": ws.url, "synced_at": ws.synced_at.isoformat(),
+        }
+        for ws, name in rows
+    ]
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "total_hours": round(sum(s["hours"] for s in sessions), 2),
+        "sessions": sessions,
     }
 
 

@@ -115,6 +115,14 @@ or `"HH:MM"` text), the panel shows Start, Stop and Span, and flags records whos
 differ from stop − start. GPI punches show clock-in and clock-out the same way. If the
 source has changed since the last sync, the panel says so.
 
+Each sync also saves the **work sessions** behind hourly streams: every GPI punch and every
+Odoo timesheet line (start, stop, hours, project, task, description) in the `work_sessions`
+table. Currency streams such as commissions aren't saved as sessions. A sync replaces the
+sessions in its date range; older ones are kept, and a failed sync changes nothing, so the
+history survives the time clock or Odoo being offline. Read them in time order, across both
+jobs, with `GET /income/sessions?start=YYYY-MM-DD&end=YYYY-MM-DD[&stream_id=N]`. Times are
+local wall-clock times.
+
 The dashboard shows progress against target and pace (ahead or behind, in dollars and
 workdays), the projected total by the goal's end, what's needed per remaining workday,
 today / this week / this month against target, and charts by day, week and over the whole

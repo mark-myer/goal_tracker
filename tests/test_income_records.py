@@ -56,7 +56,7 @@ TIMESHEETS = [
 def setup(monkeypatch):
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
-    fake = FakeOdoo(TIMESHEETS)
+    fake = FakeOdoo([dict(r) for r in TIMESHEETS])
     monkeypatch.setattr(odoo_fetcher, "_auth", lambda c: (7, "k", None, fake))
     monkeypatch.setattr(income_sync, "local_today", lambda: D(2026, 12, 2))
     monkeypatch.setattr("questlog.routers.income.local_today", lambda: D(2026, 12, 2))
@@ -100,7 +100,7 @@ def test_all_streams_and_errors_are_reported_per_stream(setup, monkeypatch):
     _, odoo_stream = setup
     bonus = client.post("/income/streams", json={"name": "Bonus", "kind": "manual", "unit": "currency"}).json()
     client.put(f"/income/streams/{bonus['id']}/days/2026-12-01", json={"units": 250})
-    monkeypatch.setattr(gpi_fetcher, "month_by_day", lambda m, c: {})
+    monkeypatch.setattr(gpi_fetcher, "month_payload", lambda m, c: {"by_day": {}, "punches": []})
     gpi = client.post("/income/streams", json={"name": "GPI", "kind": "gpi", "rates": [{"effective_from": "2026-01-01", "rate": 35}]}).json()
 
     def boom(*_a):

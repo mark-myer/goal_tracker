@@ -336,14 +336,18 @@ def fetch_odoo_records(
     start: dt.date,
     end: dt.date,
     tz: ZoneInfo,
-    limit: int = 2000,
+    limit: int | None = 2000,
 ) -> dict:
-    """The individual records behind a stream's totals, with descriptive fields and links."""
+    """The individual records behind a stream's totals, with descriptive fields and links.
+
+    limit=None fetches every record (the sync needs all of them).
+    """
     records, meta = _search_period(
-        connection, model, date_field, value_field, domain_json, start, end, tz, detail_fields=True, limit=limit + 1
+        connection, model, date_field, value_field, domain_json, start, end, tz,
+        detail_fields=True, limit=limit + 1 if limit else False,
     )
-    truncated = len(records) > limit
-    records = records[:limit]
+    truncated = bool(limit) and len(records) > limit
+    records = records[:limit] if limit else records
     detail_fields = [f for f in DETAIL_FIELD_CANDIDATES if f in meta and f not in (date_field, value_field)][:MAX_DETAIL_FIELDS]
     base = connection.url.rstrip("/")
     start_type = meta.get(START_FIELD, {}).get("type")

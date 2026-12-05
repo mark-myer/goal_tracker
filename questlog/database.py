@@ -223,6 +223,7 @@ class IncomeStream(Base):
         back_populates="stream", cascade="all, delete-orphan", order_by="IncomeRate.effective_from"
     )
     days: Mapped[list["IncomeDay"]] = relationship(back_populates="stream", cascade="all, delete-orphan")
+    sessions: Mapped[list["WorkSession"]] = relationship(back_populates="stream", cascade="all, delete-orphan")
 
 
 class IncomeRate(Base):
@@ -248,6 +249,35 @@ class IncomeDay(Base):
     units: Mapped[float] = mapped_column(Float, nullable=False)
 
     stream: Mapped[IncomeStream] = relationship(back_populates="days")
+
+
+class WorkSession(Base):
+    """One block of work from an hourly stream: a GPI punch or an Odoo timesheet line.
+
+    Saved on every sync so work history survives the source being offline and
+    can be analyzed later (start times, gaps, overlaps between jobs).
+    start/end are naive local wall-clock times (US Eastern for GPI, QUESTLOG_TZ
+    for Odoo), the same shape the drill-down shows; either may be empty.
+    """
+
+    __tablename__ = "work_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    stream_id: Mapped[int] = mapped_column(ForeignKey("income_streams.id"), nullable=False, index=True)
+    source_ref: Mapped[str | None] = mapped_column(String)  # Odoo record id, or the GPI punch-in time
+    day: Mapped[dt.date] = mapped_column(Date, nullable=False, index=True)
+    start: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    end: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    hours: Mapped[float] = mapped_column(Float, nullable=False)
+    open: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)  # still clocked in / timer running
+    project: Mapped[str | None] = mapped_column(String)
+    task: Mapped[str | None] = mapped_column(String)
+    description: Mapped[str | None] = mapped_column(Text)
+    details: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    url: Mapped[str | None] = mapped_column(String)
+    synced_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+
+    stream: Mapped[IncomeStream] = relationship(back_populates="sessions")
 
 
 class User(Base):

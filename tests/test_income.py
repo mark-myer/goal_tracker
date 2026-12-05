@@ -141,6 +141,19 @@ def _odoo_connection():
     ).json()["id"]
 
 
+def _as_records(daily):
+    """Wrap a fake fetch_odoo_daily so it also serves fetch_odoo_records (used for hourly streams)."""
+
+    def fetch(conn, model, date_field, value_field, domain, start, end, tz, limit=None):
+        totals = daily(conn, model, date_field, value_field, domain, start, end, tz)
+        return {"records": [
+            {"id": i, "day": day, "units": units, "details": {}, "start": None, "end": None, "open": False, "url": None}
+            for i, (day, units) in enumerate(totals.items())
+        ]}
+
+    return fetch
+
+
 def test_income_end_to_end(fresh, monkeypatch):
     fetched = {}
 
@@ -151,6 +164,7 @@ def test_income_end_to_end(fresh, monkeypatch):
         return {D(2026, 11, 20): 1200.0}
 
     monkeypatch.setattr(income_sync, "fetch_odoo_daily", fake_odoo_daily)
+    monkeypatch.setattr(income_sync, "fetch_odoo_records", _as_records(fake_odoo_daily))
 
     period = client.post("/income/periods", json={"start_date": "2026-01-01", "end_date": "2026-12-31", "target": 100000}).json()
     assert period["name"] == "2026" and period["workdays"] == 261
@@ -199,7 +213,7 @@ def test_sync_failure_is_recorded_and_keeps_old_data(fresh, monkeypatch):
             raise ConnectionError("odoo down")
         return {D(2026, 12, 1): 4.0}
 
-    monkeypatch.setattr(income_sync, "fetch_odoo_daily", flaky)
+    monkeypatch.setattr(income_sync, "fetch_odoo_records", _as_records(flaky))
     conn_id = _odoo_connection()
     stream = client.post("/income/streams", json={
         "name": "TS", "kind": "odoo", "connection_id": conn_id, "odoo_model": "m",
@@ -234,9 +248,9 @@ def test_gpi_stream_sync_reads_each_month(fresh, monkeypatch):
 
     def fake_month(month_start, current):
         seen.append((month_start, current))
-        return months.get(month_start, {})
+        return {"by_day": months.get(month_start, {}), "punches": []}
 
-    monkeypatch.setattr(gpi_fetcher, "month_by_day", fake_month)
+    monkeypatch.setattr(gpi_fetcher, "month_payload", fake_month)
     monkeypatch.setattr(gpi_fetcher, "today_eastern", lambda: D(2026, 12, 2))
     client.post("/income/periods", json={"start_date": "2026-01-01", "end_date": "2026-12-31", "target": 100000})
     stream = client.post("/income/streams", json={
