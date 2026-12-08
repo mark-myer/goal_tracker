@@ -280,6 +280,46 @@ class WorkSession(Base):
     stream: Mapped[IncomeStream] = relationship(back_populates="sessions")
 
 
+# ── Streaks ────────────────────────────────────────────────────
+# A streak goal is a recurring target ("run 2 times every day"). Each log adds
+# to a per-day total in the QUESTLOG_TZ calendar; a period (a day, or a Mon–Sun
+# week) counts once its total reaches the target.
+
+
+class StreakGoal(Base):
+    __tablename__ = "streak_goals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    icon: Mapped[str | None] = mapped_column(String)
+    target: Mapped[float] = mapped_column(Float, default=1, nullable=False)
+    unit: Mapped[str | None] = mapped_column(String)
+    period: Mapped[str] = mapped_column(String, default="day", nullable=False)  # "day" | "week"
+    start_date: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    # Weekdays (Mon=0) a daily goal skips without breaking the streak.
+    rest_days: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    # Earn streak freezes and spend them automatically on missed periods.
+    freezes: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1", nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+
+    days: Mapped[list["StreakDay"]] = relationship(back_populates="goal", cascade="all, delete-orphan")
+
+
+class StreakDay(Base):
+    __tablename__ = "streak_days"
+    __table_args__ = (UniqueConstraint("goal_id", "day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    goal_id: Mapped[int] = mapped_column(ForeignKey("streak_goals.id"), nullable=False, index=True)
+    day: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    amount: Mapped[float] = mapped_column(Float, default=0, nullable=False)
+    updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+    goal: Mapped[StreakGoal] = relationship(back_populates="days")
+
+
 class ConnectorGrant(Base):
     """OAuth state for the Claude connector: registered clients, pending sign-ins, codes and tokens.
 
@@ -338,9 +378,20 @@ def _m2_income_goals_to_periods(conn: Connection) -> None:
         )
 
 
+def _m3_streak_rest_and_freezes(conn: Connection) -> None:
+    # Only databases that ran the first streaks release have the table without these columns.
+    if not inspect(conn).has_table("streak_goals"):
+        return
+    if not _has_column(conn, "streak_goals", "rest_days"):
+        conn.execute(text("ALTER TABLE streak_goals ADD COLUMN rest_days JSON NOT NULL DEFAULT '[]'"))
+    if not _has_column(conn, "streak_goals", "freezes"):
+        conn.execute(text("ALTER TABLE streak_goals ADD COLUMN freezes BOOLEAN NOT NULL DEFAULT 1"))
+
+
 MIGRATIONS = [
     (1, _m1_quest_xp_awarded),
     (2, _m2_income_goals_to_periods),
+    (3, _m3_streak_rest_and_freezes),
 ]
 LATEST_VERSION = MIGRATIONS[-1][0] if MIGRATIONS else 0
 
