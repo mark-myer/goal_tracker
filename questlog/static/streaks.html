@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QuestLog — Streaks</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-icon">⚔️</span>
+          <span class="brand-name">QuestLog</span>
+        </div>
+        <div class="adventurer-card">
+          <div class="adv-avatar">🧙</div>
+          <div class="adv-name">Adventurer</div>
+          <div class="adv-level">Level <span id="sideLevel">—</span></div>
+          <div class="xp-track"><div class="xp-fill" id="sideXpBar" style="width:0%"></div></div>
+          <div class="adv-xp"><span id="sideXp">—</span> XP</div>
+          <div class="adv-streak">🔥 <span id="sideStreak">0</span> week streak</div>
+        </div>
+        <nav class="sidebar-nav">
+          <a href="/" class="nav-link">💰 Income</a>
+          <a href="/habits" class="nav-link">🕒 Work Habits</a>
+          <a href="/streaks" class="nav-link active">🔥 Streaks</a>
+          <a href="/board" class="nav-link">🗺️ Quest Board</a>
+          <a href="/new-quest" class="nav-link">➕ New Quest</a>
+          <a href="/income-settings" class="nav-link">⚙️ Income Setup</a>
+          <a href="/odoo-settings" class="nav-link">🔗 Odoo Settings</a>
+          <a href="/logout" class="nav-link">🚪 Sign out</a>
+        </nav>
+      </aside>
+
+      <main class="main-content income-page streaks-page">
+        <div class="page-header">
+          <div>
+            <h1>Streaks</h1>
+            <p id="stkSubtitle">Loading…</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn amber" id="newStreak">➕ New streak</button>
+          </div>
+        </div>
+
+        <div id="stkEmpty" class="panel inc-setup" hidden>
+          <div class="stk-empty-flame" aria-hidden="true">🔥</div>
+          <h2>Start your first streak</h2>
+          <p>Pick something to do every day or every week — like <em>run 2 times a day</em> — and keep the fire going.</p>
+          <button class="btn amber" id="newStreakEmpty">➕ New streak</button>
+        </div>
+
+        <div class="inc-tiles stk-tiles" id="stkTiles" hidden></div>
+        <div class="stk-grid" id="stkList"></div>
+
+        <details class="stk-paused" id="stkPausedWrap" hidden>
+          <summary>Paused streaks</summary>
+          <div class="stk-grid" id="stkPaused"></div>
+        </details>
+      </main>
+    </div>
+
+    <canvas id="confetti" class="stk-confetti" aria-hidden="true"></canvas>
+
+    <script src="/static/app.js"></script>
+    <script src="/static/streaks.js"></script>
+  </body>
+</html>

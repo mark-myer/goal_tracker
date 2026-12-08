@@ -76,6 +76,21 @@ API calls get `401`, page loads redirect to `/login`.
 - OpenAPI docs: `http://localhost:8000/docs`
 - SSE stream: `http://localhost:8000/events`
 
+### Streaks
+
+`/streaks` tracks recurring targets like "run 2 times every day" or "ride twice a
+week" (Mon–Sun). Logs are per-day totals in `QUESTLOG_TZ`; a day or week counts once
+its total reaches the target. An unfinished current period shows as "at risk" with a
+countdown rather than breaking the streak; it only breaks once the period ends. Click
+a calendar day to backfill it.
+
+Two things carry a streak over a miss: **rest days** (weekdays a daily streak skips;
+hitting one anyway still counts) and **freezes** (one earned per 7 days, or 4 weeks, hit
+in a row, banked up to 2, spent automatically on a missed period; can be turned off per
+streak). Both are replayed from the log history, so backfilling stays consistent. API: `GET/POST /streaks/goals`,
+`PUT/DELETE /streaks/goals/{id}`, `POST /streaks/goals/{id}/log` (`{"amount": 1}`,
+negative to undo, optional `day`) and `PUT /streaks/goals/{id}/days/{day}`.
+
 ### Income goal dashboard
 
 The home page (`/`) tracks an income target across every income source. The quest board
